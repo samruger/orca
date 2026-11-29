@@ -1,0 +1,6 @@
+build/
+*.o
+Makefile
+.qmake.stash
+moc_*
+qrc_*
