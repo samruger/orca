@@ -71,6 +71,8 @@ public:
     void visit(const QUrl &url, const QString &title);
     void retitle(const QUrl &url, const QString &title);
     QList<Visit> suggest(const QString &typed, int n) const;
+    QList<Visit> recent(int n) const;      // newest first
+    void remove(const QUrl &url);
     void clear();
     int size() const { return visits.size(); }
 

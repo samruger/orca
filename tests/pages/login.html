@@ -1,7 +1,12 @@
-<!doctype html><meta charset="utf-8"><title>login test</title><body style="font:16px system-ui;margin:40px">
+<!doctype html><meta charset="utf-8"><title>Sign in</title><body style="font:16px system-ui;margin:40px">
 <h1>Sign in (test)</h1>
-<form method="get" action="login.html">
+<form id="f">
 <p><input name="user" type="email" placeholder="email" autocomplete="username"></p>
 <p><input name="pass" type="password" placeholder="password" autocomplete="current-password"></p>
 <p><button type="submit">Sign in</button></p>
 </form>
+<p id="done" hidden>Signed in.</p>
+<script>
+// The test page keeps the fields out of the address: a real site would post them.
+document.getElementById("f").addEventListener("submit", e => { e.preventDefault(); document.getElementById("done").hidden = false; });
+</script>

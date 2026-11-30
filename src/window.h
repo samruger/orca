@@ -82,6 +82,7 @@ private:
     void toggleBookmark();
     void showBookmarksMenu();
     void manageBookmarks();
+    void showHistory();
     void showDownloads();
     void showMenu();
     void importChromium();

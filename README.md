@@ -4,6 +4,8 @@ A light web browser for Omarchy. It has one window and one page, built on Qt Web
 thin Qt Widgets shell. A link that asks for a new tab or window loads in place, so there is never a second page
 process.
 
+![orca's home page: a search box and bookmark tiles in the Omarchy theme](docs/screenshots/home.png)
+
 ## Install
 
 ```
@@ -43,6 +45,9 @@ scripts run through `bash`.
   - With one saved login for a site, orca fills the form when the page loads. With several, the key icon in the
     address bar lists them.
   - "Passwords…" in the menu lists them, with copy and delete.
+- **History:** orca keeps the 5000 most recent pages. The address bar suggests them as you type. "History…"
+  (Ctrl+H) lists them newest first, with search, open, and delete for each, and clear all. Private windows keep
+  none.
 - **Import from Chromium:** brings over bookmarks and passwords in one step.
 - **Ads and trackers:** requests to about 88,000 listed domains are blocked (StevenBlack's hosts list, refreshed
   weekly). The menu shows how many were blocked on the page, and "Allow ads on this site" turns blocking off there.
@@ -74,6 +79,7 @@ scripts run through `bash`.
 | Ctrl+D | bookmark |
 | Ctrl+B | bookmarks |
 | Ctrl+J | downloads |
+| Ctrl+H | history |
 | Ctrl+F, Ctrl+G, Ctrl+Shift+G | find, next, previous |
 | Ctrl++ / Ctrl+- / Ctrl+0 | zoom |
 | F11 | fullscreen |
@@ -82,6 +88,15 @@ scripts run through `bash`.
 | Ctrl+S | save page |
 | Ctrl+U | view source |
 | Ctrl+Q, Ctrl+W | quit |
+
+## Screenshots
+
+| | |
+|---|---|
+| ![A Wikipedia article in orca, with the lock and bookmark star in the address bar](docs/screenshots/page.png) | ![The right-click menu on a page](docs/screenshots/menu.png) |
+| A page, with the lock and the bookmark star | The right-click menu |
+| ![The bar offering to save a password after signing in](docs/screenshots/save-password.png) | ![The home page with bookmark tiles](docs/screenshots/home.png) |
+| After a sign-in (a demo page, made-up details) | Home |
 
 ## How it stays light
 
@@ -149,4 +164,5 @@ C++20, Qt 6 (base, WebEngine, WebChannel, SVG, Wayland), libsecret, OpenSSL. Bui
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | **History list:** "History…" (Ctrl+H) shows visited pages newest first, with search, open, delete, and clear all. |
 | 2026-11-29 | **First version:** one window and one page; toolbar, address bar with suggestions, right-click menu, downloads, bookmarks, passwords in the keyring, import from Chromium, ad and tracker blocking, sign-in popups as a panel, Omarchy theme, one running copy, installed as a package and set as the default browser. |

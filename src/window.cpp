@@ -12,6 +12,7 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QCompleter>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -350,6 +351,7 @@ void Window::buildChrome()
     key(QKeySequence("Ctrl+D"), [this] { toggleBookmark(); });
     key(QKeySequence("Ctrl+B"), [this] { showBookmarksMenu(); });
     key(QKeySequence("Ctrl+J"), [this] { showDownloads(); });
+    key(QKeySequence("Ctrl+H"), [this] { showHistory(); });
     key(QKeySequence("Ctrl+F"), [this] { showFind(); });
     key(QKeySequence("Ctrl+G"), [this] { find(false); });
     key(QKeySequence("Ctrl+Shift+G"), [this] { find(true); });
@@ -533,6 +535,7 @@ void Window::ask(const QString &text, const QList<Choice> &choices, const QStrin
     auto *x = new QToolButton(bar);
     x->setIcon(Icons::get("close", t.fg));
     x->setAutoRaise(true);
+    x->setFocusPolicy(Qt::NoFocus);     // like the answers: the bar is answered with the mouse, never by a stray key
     connect(x, &QToolButton::clicked, this, &Window::hideBar);
     barButtons->addWidget(x);
     bar->show();
@@ -626,6 +629,69 @@ void Window::manageBookmarks()
         }
     });
     connect(closeB, &QPushButton::clicked, &d, &QDialog::accept);
+    d.exec();
+}
+
+void Window::showHistory()
+{
+    if (parts.priv)
+        return;
+    QDialog d(this);
+    d.setWindowTitle("History");
+    d.resize(640, 540);
+    auto *lay = new QVBoxLayout(&d);
+    auto *filter = new QLineEdit(&d);
+    filter->setPlaceholderText("Search history");
+    lay->addWidget(filter);
+    auto *list = new QListWidget(&d);
+    lay->addWidget(list, 1);
+    auto fill = [&] {
+        list->clear();
+        const QString f = filter->text().trimmed();
+        // Searching uses the address bar's own ranking; an empty search lists the newest first.
+        const auto visits = f.isEmpty() ? parts.history->recent(500) : parts.history->suggest(f, 500);
+        for (const auto &v : visits) {
+            const QString when = QLocale().toString(QDateTime::fromMSecsSinceEpoch(v.last), QLocale::ShortFormat);
+            auto *it = new QListWidgetItem((v.title.isEmpty() ? v.url.host() : v.title) + "\n" + when + "   " + v.url.toString(), list);
+            it->setData(Qt::UserRole, v.url);
+            it->setToolTip(v.url.toString());
+        }
+        if (!list->count())
+            new QListWidgetItem(f.isEmpty() ? "No history yet." : "Nothing matches.", list);
+    };
+    fill();
+    connect(filter, &QLineEdit::textChanged, &d, fill);
+    auto *row = new QHBoxLayout();
+    auto *openB = new QPushButton("Open", &d), *delB = new QPushButton("Delete", &d), *clearB = new QPushButton("Clear all", &d),
+         *closeB = new QPushButton("Close", &d);
+    row->addWidget(openB);
+    row->addWidget(delB);
+    row->addWidget(clearB);
+    row->addStretch(1);
+    row->addWidget(closeB);
+    lay->addLayout(row);
+    auto openIt = [&](QListWidgetItem *it) {
+        if (it && it->data(Qt::UserRole).isValid()) {
+            open(it->data(Qt::UserRole).toUrl());
+            d.accept();
+        }
+    };
+    connect(openB, &QPushButton::clicked, &d, [&] { openIt(list->currentItem()); });
+    connect(list, &QListWidget::itemActivated, &d, openIt);
+    connect(delB, &QPushButton::clicked, &d, [&] {
+        if (auto *it = list->currentItem(); it && it->data(Qt::UserRole).isValid()) {
+            parts.history->remove(it->data(Qt::UserRole).toUrl());
+            fill();
+        }
+    });
+    connect(clearB, &QPushButton::clicked, &d, [&] {
+        parts.history->clear();
+        mainPage->history()->clear();
+        updateButtons();
+        fill();
+    });
+    connect(closeB, &QPushButton::clicked, &d, &QDialog::accept);
+    filter->setFocus();
     d.exec();
 }
 
@@ -746,6 +812,8 @@ void Window::showMenu()
     if (parts.vault)
         connect(m.addAction("Passwords…"), &QAction::triggered, this, &Window::managePasswords);
     connect(m.addAction("Bookmarks…"), &QAction::triggered, this, &Window::manageBookmarks);
+    if (!parts.priv)
+        connect(m.addAction("History…\tCtrl+H"), &QAction::triggered, this, &Window::showHistory);
     connect(m.addAction("Import from Chromium"), &QAction::triggered, this, &Window::importChromium);
     if (!parts.priv)
         connect(m.addAction("Clear history"), &QAction::triggered, this, [this] {

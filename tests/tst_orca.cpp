@@ -40,6 +40,7 @@ private slots:
     void history_suggest_order();
     void history_cap_and_clear();
     void history_skips_internal();
+    void history_recent_and_remove();
     void sites_persist();
     void store_corrupt_file_kept_as_bad();
     void unique_name_cases();
@@ -254,6 +255,27 @@ void Tests::history_skips_internal()
     h.visit(QUrl("about:blank"), "");
     h.visit(QUrl(), "");
     QCOMPARE(h.size(), 0);
+}
+
+void Tests::history_recent_and_remove()
+{
+    QTemporaryDir d;
+    {
+        History h(d.filePath("history.json"));
+        h.visit(QUrl("https://a.org/"), "A");
+        h.visit(QUrl("https://b.org/"), "B");
+        h.visit(QUrl("https://c.org/"), "C");
+        h.visit(QUrl("https://a.org/"), "A");               // a visit again moves it to the top
+        const auto r = h.recent(10);
+        QCOMPARE(r.size(), 3);
+        QCOMPARE(r[0].url, QUrl("https://a.org/"));
+        QCOMPARE(r[1].url, QUrl("https://c.org/"));
+        QCOMPARE(r[2].url, QUrl("https://b.org/"));
+        QCOMPARE(h.recent(1).size(), 1);
+        h.remove(QUrl("https://c.org/"));
+        QCOMPARE(h.size(), 2);
+    }
+    QCOMPARE(History(d.filePath("history.json")).size(), 2);  // the removal was saved
 }
 
 void Tests::sites_persist()
@@ -633,6 +655,24 @@ void Tests::window_end_to_end()
                      "document.querySelector('button').click()");
         QTRY_VERIFY_WITH_TIMEOUT(w.barMessage().contains("Save the password for sam@example.org"), 15000);
         auto *save = w.barWidget()->findChild<QPushButton *>("primary");
+        QVERIFY(save);
+        // Keys pressed while the bar is up never answer it: only a click saves.
+        QWidget *pageWidget = QWebEngineView::forPage(w.page())->focusProxy();
+        for (int i = 0; i < 4; ++i) {
+            QTest::keyClick(&w, Qt::Key_Tab);
+            QTest::keyClick(QApplication::focusWidget() ? QApplication::focusWidget() : pageWidget, Qt::Key_Return);
+            QTest::keyClick(QApplication::focusWidget() ? QApplication::focusWidget() : pageWidget, Qt::Key_Space);
+        }
+        QTest::qWait(300);
+        QCOMPARE(vault.find(QString("http://127.0.0.1:%1").arg(pages.serverPort())).size(), 0);
+        // Enter in the address bar reloads the page, which rightly clears the bar: sign in again for the real answer.
+        load(base + "login.html");
+        QTest::qWait(500);
+        js(w.page(), "document.querySelector('input[type=email]').value = 'sam@example.org';"
+                     "document.querySelector('input[type=password]').value = 'hunter2';"
+                     "document.querySelector('button').click()");
+        QTRY_VERIFY_WITH_TIMEOUT(w.barMessage().contains("Save the password for sam@example.org"), 15000);
+        save = w.barWidget()->findChild<QPushButton *>("primary");
         QVERIFY(save);
         save->click();
         const QString origin = QString("http://127.0.0.1:%1").arg(pages.serverPort());

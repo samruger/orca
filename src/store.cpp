@@ -231,6 +231,19 @@ QList<Visit> History::suggest(const QString &typed, int n) const
     return out;
 }
 
+QList<Visit> History::recent(int n) const
+{
+    QList<Visit> all = visits.values();
+    std::sort(all.begin(), all.end(), [](const Visit &a, const Visit &b) { return a.last > b.last; });
+    return all.mid(0, std::max(0, n));
+}
+
+void History::remove(const QUrl &url)
+{
+    if (visits.remove(url.toString()))
+        write();
+}
+
 void History::clear()
 {
     visits.clear();
