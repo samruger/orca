@@ -169,6 +169,7 @@ C++20, Qt 6 (base, WebEngine, WebChannel, SVG, Wayland), libsecret, OpenSSL. Bui
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | **Looks like Chrome to sites:** orca sends Accept-Language from the system languages, leaves "QtWebEngine" out of its user agent, and fills in `window.chrome` (`app`, `csi`, `loadTimes`) the way Chrome has it. Bot walls such as eBay's had been blocking it. |
 | 2026-11-29 | **Passwords fill when you go to the form, not on load:** a page's scripts can no longer read a saved password before you click or Tab into its login form. `orca --import-chromium` imports from the command line. |
 | 2026-11-29 | **An icon of its own:** a fin rising through the water inside a globe, in color for the launcher and in one color for bars. |
 | 2026-11-29 | **History list:** "History…" (Ctrl+H) shows visited pages newest first, with search, open, delete, and clear all. |
