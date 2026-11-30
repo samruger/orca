@@ -13,6 +13,7 @@
 #include "instance.h"
 #include "window.h"
 #include <QPushButton>
+#include <QLineEdit>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QSqlDatabase>
@@ -61,6 +62,7 @@ private slots:
     void chromium_flags_are_light();
     void window_end_to_end();
     void escape_reaches_the_page();
+    void typing_keeps_the_address();
     void identity_user_agent();
     void identity_accept_language();
     void identity_brands();
@@ -837,6 +839,51 @@ void Tests::identity_on_a_page()
                  "Chromium," + Identity::greaseBrand(major.toInt()) + ",orca");
         QCOMPARE(js(&page, "navigator.languages[0]").toString().contains("Latn"), false);
         QCOMPARE(js(&page, "typeof (window.chrome || {}).loadTimes").toString(), QString("undefined"));
+    }
+    delete profile;
+}
+
+// Typing in the address bar never selects what's typed: suggestions popping up and
+// going away mid-word must not count as the bar getting focus again.
+void Tests::typing_keeps_the_address()
+{
+    QTemporaryDir d;
+    QDir().mkpath(d.filePath("theme"));
+    put(d.filePath("theme/colors.toml"), TOKYO);
+    Theme theme(d.filePath("theme"));
+    Bookmarks bookmarks(d.filePath("b.json"));
+    History history(d.filePath("h.json"));
+    Sites sites(d.filePath("s.json"));
+    Downloads downloads(d.filePath("dl"));
+    history.visit(QUrl("https://example.org/"), "Example");
+    history.visit(QUrl("https://exactly.net/"), "Exactly");
+    auto *profile = new QWebEngineProfile();
+    Parts parts;
+    parts.theme = &theme; parts.bookmarks = &bookmarks; parts.history = &history; parts.sites = &sites;
+    parts.downloads = &downloads; parts.profile = profile;
+    {
+        Window w(parts);
+        w.resize(800, 600);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowActive(&w));
+        QLineEdit *a = w.addressBar();
+        a->setFocus();
+        QTest::qWait(50);
+        // "ex" has suggestions, "exq" has none, then back to some and none again.
+        QString sofar;
+        for (const QChar c : QString("exq")) {
+            QTest::keyClick(QApplication::focusWidget() ? QApplication::focusWidget() : a, c.toLatin1());
+            sofar += c;
+            QTest::qWait(50);
+            QCOMPARE(a->text(), sofar);
+            QVERIFY2(!a->hasSelectedText(), qPrintable("selected after typing " + sofar));
+        }
+        QTest::keyClick(QApplication::focusWidget() ? QApplication::focusWidget() : a, Qt::Key_Backspace);
+        QTest::qWait(50);
+        QTest::keyClick(QApplication::focusWidget() ? QApplication::focusWidget() : a, 'z');
+        QTest::qWait(50);
+        QCOMPARE(a->text(), QString("exz"));
+        QVERIFY(!a->hasSelectedText());
     }
     delete profile;
 }

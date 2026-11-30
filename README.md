@@ -79,6 +79,7 @@ scripts run through `bash`.
 
 | Key | Action |
 |---|---|
+| 2026-11-30 | **Address bar keeps what you type:** typing no longer selects everything mid-word when the suggestions list opens or closes (for example when the next letter has no matches). |
 | 2026-11-30 | **Names itself honestly:** sites see `orca/0.1.0` in the user agent and an `orca` brand in `Sec-CH-UA` beside the real Chromium 140, and Accept-Language carries the system languages. No disguise as Chrome. |
 | 2026-11-30 | **No more Chrome disguise:** the user agent, Accept-Language, and `window.chrome` are Qt WebEngine's own again. They were added for eBay's bot wall, which still blocked searches. |
 | Ctrl+L, F6 | address bar |

@@ -1068,9 +1068,11 @@ bool Window::eventFilter(QObject *o, QEvent *e)
         }
     }
     if (address && o == address) {
-        if (e->type() == QEvent::FocusIn)
+        // The suggestions list opening and closing moves focus out and back in with PopupFocusReason.
+        // That is still the same typing, so it neither selects what's typed nor puts the page's URL back.
+        if (e->type() == QEvent::FocusIn && static_cast<QFocusEvent *>(e)->reason() != Qt::PopupFocusReason)
             QTimer::singleShot(0, address, &QLineEdit::selectAll);
-        else if (e->type() == QEvent::FocusOut)
+        else if (e->type() == QEvent::FocusOut && static_cast<QFocusEvent *>(e)->reason() != Qt::PopupFocusReason)
             showUrl();
         else if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape) {
             completer->popup()->hide();

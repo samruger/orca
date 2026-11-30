@@ -52,6 +52,7 @@ public:
     bool popupShown() const;
     QString barMessage() const;
     QWidget *barWidget() const;
+    QLineEdit *addressBar() const { return address; }
 
     // A slim bar under the toolbar with a message and buttons. A new bar replaces the old one.
     struct Choice {
