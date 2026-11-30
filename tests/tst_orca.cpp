@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <thread>
 #include "input.h"
 #include "blocklist.h"
 #include "config.h"
@@ -6,6 +7,18 @@
 #include "downloads.h"
 #include "theme.h"
 #include "page.h"
+#include "vault.h"
+#include "chromium.h"
+#include "instance.h"
+#include "window.h"
+#include <QPushButton>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include <QSqlDatabase>
+#include <QSqlQuery>
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <openssl/evp.h>
 #include <QWebEngineProfile>
 #include <QWebEngineSettings>
 
@@ -35,6 +48,14 @@ private slots:
     void theme_reload_on_file_change();
     void opens_panel_only_for_dialogs();
     void catcher_forwards_first_url();
+    void offer_cases();
+    void memory_vault_replace_remove();
+    void keyring_roundtrip();
+    void chromium_decrypt_v11_v10();
+    void chromium_read_logins_fixture();
+    void instance_forwards_args();
+    void chromium_flags_are_light();
+    void window_end_to_end();
 };
 
 void Tests::resolve_data()
@@ -366,6 +387,261 @@ void Tests::catcher_forwards_first_url()
     page.runJavaScript("document.getElementById('a').click()");
     QVERIFY(wants.wait(10000));
     QCOMPARE(wants.first().first().toUrl(), landed);
+}
+
+void Tests::offer_cases()
+{
+    MemoryVault v;
+    const Login a{"https://a.org", "sam", "pw1"};
+    QCOMPARE(Passwords::offerFor(v, a, false), Offer::Save);
+    QCOMPARE(Passwords::offerFor(v, a, true), Offer::None);           // the site said never
+    QCOMPARE(Passwords::offerFor(v, {"https://a.org", "sam", ""}, false), Offer::None);
+    v.save(a);
+    QCOMPARE(Passwords::offerFor(v, a, false), Offer::None);          // already saved as is
+    QCOMPARE(Passwords::offerFor(v, {"https://a.org", "sam", "pw2"}, false), Offer::Update);
+    QCOMPARE(Passwords::offerFor(v, {"https://a.org", "other", "pw1"}, false), Offer::Save);
+    QCOMPARE(Passwords::offerFor(v, {"https://b.org", "sam", "pw1"}, false), Offer::Save);
+}
+
+void Tests::memory_vault_replace_remove()
+{
+    MemoryVault v;
+    QVERIFY(v.save({"https://a.org", "sam", "1"}));
+    QVERIFY(v.save({"https://a.org", "sam", "2"}));
+    QVERIFY(v.save({"https://a.org", "kim", "3"}));
+    QVERIFY(v.save({"https://b.org", "sam", "4"}));
+    QCOMPARE(v.find("https://a.org").size(), 2);
+    QCOMPARE(v.password("https://a.org", "sam"), QString("2"));
+    QCOMPARE(v.all().size(), 3);
+    QVERIFY(v.all().first().password.isEmpty());                     // the list never carries the passwords
+    QVERIFY(v.remove("https://a.org", "sam"));
+    QCOMPARE(v.find("https://a.org").size(), 1);
+    QVERIFY(!v.remove("https://a.org", "sam"));
+}
+
+void Tests::keyring_roundtrip()
+{
+    auto *bus = QDBusConnection::sessionBus().interface();
+    if (!bus || !bus->isServiceRegistered("org.freedesktop.secrets"))
+        QSKIP("no keyring on the session bus");
+    const QString tag = "orca-test-" + QString::number(QDateTime::currentMSecsSinceEpoch());
+    KeyringVault v(tag);
+    QVERIFY(v.save({"https://test.invalid", "sam", "s3cret"}));
+    QVERIFY(v.save({"https://test.invalid", "sam", "s3cret2"}));
+    QCOMPARE(v.find("https://test.invalid").size(), 1);
+    QCOMPARE(v.password("https://test.invalid", "sam"), QString("s3cret2"));
+    QCOMPARE(v.all().size(), 1);
+    KeyringVault real;                                              // test items never show among real ones
+    for (const auto &l : real.all())
+        QVERIFY(l.origin != "https://test.invalid");
+    QVERIFY(v.remove("https://test.invalid", "sam"));
+    QCOMPARE(v.all().size(), 0);
+}
+
+static QByteArray encrypt(const QByteArray &plain, const QByteArray &password, const char *prefix)
+{
+    unsigned char key[16];
+    PKCS5_PBKDF2_HMAC_SHA1(password.constData(), password.size(), (const unsigned char *)"saltysalt", 9, 1, 16, key);
+    const unsigned char iv[16] = {' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
+    EVP_CIPHER_CTX *ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex(ctx, EVP_aes_128_cbc(), nullptr, key, iv);
+    QByteArray out(plain.size() + 32, 0);
+    int n = 0, m = 0;
+    EVP_EncryptUpdate(ctx, (unsigned char *)out.data(), &n, (const unsigned char *)plain.constData(), plain.size());
+    EVP_EncryptFinal_ex(ctx, (unsigned char *)out.data() + n, &m);
+    EVP_CIPHER_CTX_free(ctx);
+    out.resize(n + m);
+    return QByteArray(prefix) + out;
+}
+
+void Tests::chromium_decrypt_v11_v10()
+{
+    QCOMPARE(Chromium::decrypt(encrypt("hunter2", "k3y", "v11"), "k3y"), QByteArray("hunter2"));
+    QCOMPARE(Chromium::decrypt(encrypt("old one", "peanuts", "v10"), "ignored"), QByteArray("old one"));
+    QCOMPARE(Chromium::decrypt(encrypt("a longer password than one block!", "k3y", "v11"), "k3y"),
+             QByteArray("a longer password than one block!"));
+    QVERIFY(Chromium::decrypt(encrypt("hunter2", "k3y", "v11"), "wrong").isEmpty());
+    QVERIFY(Chromium::decrypt("garbage", "k3y").isEmpty());
+    QVERIFY(Chromium::decrypt("", "k3y").isEmpty());
+}
+
+void Tests::chromium_read_logins_fixture()
+{
+    QTemporaryDir d;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "fixture");
+        db.setDatabaseName(d.filePath("Login Data"));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec("CREATE TABLE logins (origin_url TEXT, username_value TEXT, password_value BLOB, blacklisted_by_user INTEGER)"));
+        auto row = [&](const QString &o, const QString &u, const QByteArray &p, int black) {
+            QSqlQuery i(db);
+            i.prepare("INSERT INTO logins VALUES (?, ?, ?, ?)");
+            i.addBindValue(o);
+            i.addBindValue(u);
+            i.addBindValue(p);
+            i.addBindValue(black);
+            QVERIFY(i.exec());
+        };
+        row("https://a.org/login", "sam", encrypt("pw-a", "k3y", "v11"), 0);
+        row("https://b.org/", "kim", encrypt("pw-b", "k3y", "v11"), 0);
+        row("https://never.org/", "", QByteArray(), 1);
+        row("https://broken.org/", "x", "not encrypted", 0);
+        db.close();
+    }
+    QSqlDatabase::removeDatabase("fixture");
+    const auto logins = Chromium::readLogins(d.filePath("Login Data"), "k3y");
+    QCOMPARE(logins.size(), 2);
+    QCOMPARE(logins[0].origin, QString("https://a.org"));          // the origin, not the page that had the form
+    QCOMPARE(logins[0].user, QString("sam"));
+    QCOMPARE(logins[0].password, QString("pw-a"));
+    QCOMPARE(logins[1].origin, QString("https://b.org"));
+    QVERIFY(Chromium::readLogins(d.filePath("missing"), "k3y").isEmpty());
+}
+
+void Tests::instance_forwards_args()
+{
+    const QString name = "orca-test-" + QString::number(QCoreApplication::applicationPid());
+    Instance running;
+    QSignalSpy opened(&running, &Instance::opened);
+    QVERIFY(running.listen(name));
+    QElapsedTimer t;
+    t.start();
+    QVERIFY(!Instance::forward(name + "-nobody", {"x"}));
+    QVERIFY(t.elapsed() < 1000);
+    // forward() blocks until the running one has read it, so it runs off the main thread here.
+    bool took = false;
+    std::thread other([&] { took = Instance::forward(name, {"https://a.org/", "two words"}); });
+    QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 3000);
+    other.join();
+    QVERIFY(took);
+    QCOMPARE(opened.first().first().toStringList(), QStringList({"https://a.org/", "two words"}));
+}
+
+void Tests::chromium_flags_are_light()
+{
+    const QStringList f = Instance::chromiumFlags();
+    QVERIFY(f.contains("--renderer-process-limit=1"));
+    QVERIFY(f.contains("--disable-features=BackForwardCache"));
+    QVERIFY(std::any_of(f.begin(), f.end(), [](const QString &s) { return s.startsWith("--enable-features=") && s.contains("VaapiVideoDecoder"); }));
+}
+
+// A tiny web server for the test pages: logins need a real origin, which file: pages do not have.
+class Pages : public QTcpServer {
+public:
+    explicit Pages(const QString &dir) : dir(dir)
+    {
+        connect(this, &QTcpServer::newConnection, this, [this] {
+            while (QTcpSocket *c = nextPendingConnection()) {
+                connect(c, &QTcpSocket::readyRead, c, [this, c] {
+                    const QByteArray req = c->readAll();
+                    QString path = QString::fromUtf8(req.split(' ').value(1)).section('?', 0, 0).mid(1);
+                    QFile f(this->dir + "/" + (path.isEmpty() ? "popup.html" : path));
+                    const bool ok = !path.contains("..") && f.open(QIODevice::ReadOnly);
+                    const QByteArray body = ok ? f.readAll() : QByteArray("missing");
+                    c->write("HTTP/1.1 " + QByteArray(ok ? "200 OK" : "404 Not Found") + "\r\nContent-Type: text/html; charset=utf-8\r\n"
+                             "Content-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+                    c->disconnectFromHost();
+                });
+                connect(c, &QTcpSocket::disconnected, c, &QObject::deleteLater);
+            }
+        });
+        listen(QHostAddress::LocalHost);
+    }
+    QString dir;
+};
+
+static QVariant js(QWebEnginePage *p, const QString &code)
+{
+    QVariant out;
+    bool done = false;
+    p->runJavaScript(code, [&](const QVariant &v) { out = v; done = true; });
+    for (int i = 0; i < 200 && !done; ++i)
+        QTest::qWait(50);
+    return out;
+}
+
+void Tests::window_end_to_end()
+{
+    QTemporaryDir d;
+    Pages pages(QFINDTESTDATA("pages"));
+    QVERIFY(pages.isListening());
+    const QString base = QString("http://127.0.0.1:%1/").arg(pages.serverPort());
+
+    QDir().mkpath(d.filePath("theme"));
+    put(d.filePath("theme/colors.toml"), TOKYO);
+    Theme theme(d.filePath("theme"));
+    Bookmarks bookmarks(d.filePath("bookmarks.json"));
+    History history(d.filePath("history.json"));
+    Sites sites(d.filePath("sites.json"));
+    Downloads downloads(d.filePath("Downloads"));
+    MemoryVault vault;
+    auto *profile = new QWebEngineProfile();
+    connect(profile, &QWebEngineProfile::downloadRequested, &downloads, &Downloads::take);
+    Parts parts;
+    parts.theme = &theme;
+    parts.bookmarks = &bookmarks;
+    parts.history = &history;
+    parts.sites = &sites;
+    parts.downloads = &downloads;
+    parts.vault = &vault;
+    parts.profile = profile;
+    {
+        Window w(parts);
+        w.resize(1000, 700);
+        w.show();
+        w.page()->settings()->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);   // no real clicks here
+        QSignalSpy loaded(w.page(), &QWebEnginePage::loadFinished);
+        // Loaded means this URL's page is up and its scripts can run, not just that some load finished.
+        auto load = [&](const QString &url) {
+            loaded.clear();
+            w.open(QUrl(url));
+            QTRY_VERIFY_WITH_TIMEOUT(loaded.count() >= 1 && w.page()->url() == QUrl(url) &&
+                                         js(w.page(), "document.readyState").toString() == "complete", 15000);
+        };
+        load(base + "popup.html");
+        QCOMPARE(w.page()->title(), QString("orca test page"));
+
+        // A link that wants a new tab loads here, in the one page.
+        loaded.clear();
+        js(w.page(), "document.querySelector('a[target=_blank]').click()");
+        QTRY_COMPARE_WITH_TIMEOUT(w.page()->url().path(), QString("/landed.html"), 15000);
+        const auto tops = QApplication::topLevelWidgets();
+        QCOMPARE(std::count_if(tops.begin(), tops.end(), [](QWidget *x) { return qobject_cast<QMainWindow *>(x) && x->isVisible(); }), 1);
+        QCOMPARE(history.suggest("127.0.0.1", 8).size() >= 1, true);
+
+        // A sign-in popup opens as the panel and closes itself.
+        load(base + "popup.html");
+        js(w.page(), "document.querySelector('button').click()");
+        QTRY_VERIFY_WITH_TIMEOUT(w.popupShown(), 15000);
+        QCOMPARE(w.page()->url().path(), QString("/popup.html"));       // the page underneath stayed
+
+        // A download goes straight to the folder.
+        QSignalSpy finished(&downloads, &Downloads::finished);
+        js(w.page(), "document.querySelector('a[download]').click()");
+        QTRY_VERIFY_WITH_TIMEOUT(finished.count() == 1, 15000);
+        QCOMPARE(finished.first().at(1).toBool(), true);
+        QCOMPARE(get(d.filePath("Downloads/hello.txt")), QByteArray("hello from orca"));
+
+        // A sign-in is offered for saving, and the saved login fills the form next time.
+        load(base + "login.html");
+        QTest::qWait(500);                                             // the sign-in helper connects after load
+        js(w.page(), "document.querySelector('input[type=email]').value = 'sam@example.org';"
+                     "document.querySelector('input[type=password]').value = 'hunter2';"
+                     "document.querySelector('button').click()");
+        QTRY_VERIFY_WITH_TIMEOUT(w.barMessage().contains("Save the password for sam@example.org"), 15000);
+        auto *save = w.barWidget()->findChild<QPushButton *>("primary");
+        QVERIFY(save);
+        save->click();
+        const QString origin = QString("http://127.0.0.1:%1").arg(pages.serverPort());
+        QCOMPARE(vault.find(origin).size(), 1);
+        QCOMPARE(vault.password(origin, "sam@example.org"), QString("hunter2"));
+        load(base + "login.html");
+        QTRY_COMPARE_WITH_TIMEOUT(js(w.page(), "document.querySelector('input[type=password]').value").toString(), QString("hunter2"), 10000);
+        QCOMPARE(js(w.page(), "document.querySelector('input[type=email]').value").toString(), QString("sam@example.org"));
+        QCOMPARE(js(w.page(), "typeof window.__orcaFill").toString(), QString("undefined"));   // the page cannot see the helper
+    }
+    delete profile;
 }
 
 QTEST_MAIN(Tests)

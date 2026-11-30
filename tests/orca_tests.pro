@@ -1,6 +1,8 @@
 TEMPLATE = app
 TARGET = orca_tests
-QT += widgets webenginewidgets svg dbus network testlib
+QT += widgets webenginewidgets svg dbus network sql webchannel printsupport testlib
+CONFIG += link_pkgconfig
+PKGCONFIG += libsecret-1 libcrypto
 CONFIG += c++20 testcase
 DESTDIR = .
 OBJECTS_DIR = obj
