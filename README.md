@@ -68,6 +68,10 @@ scripts run through `bash`.
   - DevTools docked at the bottom (F12), only when asked
 - **Sign-in popups:** a "Sign in with…" window that has to report back to the page opens in a panel over the page,
   inside the same window, and closes itself when it's done.
+- **How sites see it:** as orca, honestly. The user agent is Qt WebEngine's own (`QtWebEngine/6.11.2 Chrome/140…`)
+  with `orca/0.1.0` at the end, and the `Sec-CH-UA` brands are `orca`, the real `Chromium`, and Chromium's usual
+  made-up brand. Accept-Language carries your system languages (Qt sends none by itself). orca never claims to be
+  Chrome or a newer version than its engine.
 - **Theme:** the window takes its colors from the current Omarchy theme and changes with it. Pages that ask for a
   dark or light preference get the theme's.
 
@@ -75,6 +79,7 @@ scripts run through `bash`.
 
 | Key | Action |
 |---|---|
+| 2026-11-30 | **Names itself honestly:** sites see `orca/0.1.0` in the user agent and an `orca` brand in `Sec-CH-UA` beside the real Chromium 140, and Accept-Language carries the system languages. No disguise as Chrome. |
 | 2026-11-30 | **No more Chrome disguise:** the user agent, Accept-Language, and `window.chrome` are Qt WebEngine's own again. They were added for eBay's bot wall, which still blocked searches. |
 | Ctrl+L, F6 | address bar |
 | Ctrl+R, F5 | reload |

@@ -6,6 +6,7 @@
 #include "store.h"
 #include "downloads.h"
 #include "theme.h"
+#include "identity.h"
 #include "page.h"
 #include "vault.h"
 #include "chromium.h"
@@ -60,6 +61,10 @@ private slots:
     void chromium_flags_are_light();
     void window_end_to_end();
     void escape_reaches_the_page();
+    void identity_user_agent();
+    void identity_accept_language();
+    void identity_brands();
+    void identity_on_a_page();
 };
 
 void Tests::resolve_data()
@@ -594,6 +599,7 @@ public:
             while (QTcpSocket *c = nextPendingConnection()) {
                 connect(c, &QTcpSocket::readyRead, c, [this, c] {
                     const QByteArray req = c->readAll();
+                    last = req;
                     QString path = QString::fromUtf8(req.split(' ').value(1)).section('?', 0, 0).mid(1);
                     QFile f(this->dir + "/" + (path.isEmpty() ? "popup.html" : path));
                     const bool ok = !path.contains("..") && f.open(QIODevice::ReadOnly);
@@ -608,6 +614,7 @@ public:
         listen(QHostAddress::LocalHost);
     }
     QString dir;
+    QByteArray last;     // the last request, headers and all
 };
 
 static QVariant js(QWebEnginePage *p, const QString &code)
@@ -768,6 +775,68 @@ void Tests::escape_reaches_the_page()
         QTest::keyClick(target, Qt::Key_Escape);
         QTRY_VERIFY_WITH_TIMEOUT(w.barMessage().isEmpty(), 3000);                  // this time orca's bar took it
         QCOMPARE(js(w.page(), "window.escs").toInt(), 1);
+    }
+    delete profile;
+}
+
+void Tests::identity_user_agent()
+{
+    const QString qt = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) QtWebEngine/6.11.2 "
+                       "Chrome/140.0.0.0 Safari/537.36";
+    QCOMPARE(Identity::userAgent(qt, "0.1.0"), qt + " orca/0.1.0");
+}
+
+void Tests::identity_accept_language()
+{
+    QCOMPARE(Identity::acceptLanguage({"en-US"}), QString("en-US,en;q=0.9"));
+    QCOMPARE(Identity::acceptLanguage({"en_US"}), QString("en-US,en;q=0.9"));
+    QCOMPARE(Identity::acceptLanguage({"de-DE", "en-US", "en"}), QString("de-DE,de;q=0.9,en-US;q=0.8,en;q=0.7"));
+    QCOMPARE(Identity::acceptLanguage({"fr"}), QString("fr"));
+    QCOMPARE(Identity::acceptLanguage({}), QString("en-US,en;q=0.9"));
+    QCOMPARE(Identity::acceptLanguage({"C"}), QString("en-US,en;q=0.9"));
+    // What Qt 6.11 itself gives for en_US: script forms that browsers do not send.
+    QCOMPARE(Identity::acceptLanguage({"en-Latn-US", "en-US", "en-Latn", "en"}), QString("en-US,en;q=0.9"));
+    QCOMPARE(Identity::acceptLanguage({"zh-Hant-TW"}), QString("zh-TW,zh;q=0.9"));
+}
+
+void Tests::identity_brands()
+{
+    // Checked against what Chromium 155 and Qt WebEngine's Chromium 140 send by themselves.
+    QCOMPARE(Identity::greaseBrand(140), QString("Not=A?Brand"));
+    QCOMPARE(Identity::greaseVersion(140), QString("24"));
+    QCOMPARE(Identity::greaseBrand(155), QString("Not(A:Brand"));
+    QCOMPARE(Identity::greaseVersion(155), QString("24"));
+    const QVariantMap b = Identity::brands("0.1.0", "140.0.7339.225");
+    QCOMPARE(b.size(), 3);
+    QCOMPARE(b.value("orca").toString(), QString("0.1.0"));
+    QCOMPARE(b.value("Chromium").toString(), QString("140.0.7339.225"));
+    QCOMPARE(b.value("Not=A?Brand").toString(), QString("24.0.0.0"));
+}
+
+// What a site really sees: the headers and what its scripts can read.
+void Tests::identity_on_a_page()
+{
+    Pages pages(QFINDTESTDATA("pages"));
+    QVERIFY(pages.isListening());
+    auto *profile = new QWebEngineProfile();
+    Identity::apply(profile);
+    {
+        QWebEnginePage page(profile);
+        QSignalSpy loaded(&page, &QWebEnginePage::loadFinished);
+        page.load(QUrl(QString("http://127.0.0.1:%1/landed.html").arg(pages.serverPort())));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded.count() >= 1, 15000);
+        const QString chromium = qWebEngineChromiumVersion();
+        const QString major = chromium.section('.', 0, 0);
+        QVERIFY2(pages.last.contains("orca/0.1.0\r\n"), pages.last.constData());
+        QVERIFY(pages.last.contains("QtWebEngine/"));
+        QVERIFY(pages.last.contains("\r\nAccept-Language: "));
+        QVERIFY2(pages.last.contains(QString("\"orca\";v=\"0\"").toUtf8()), pages.last.constData());
+        QVERIFY(pages.last.contains(QString("\"Chromium\";v=\"%1\"").arg(major).toUtf8()));
+        QVERIFY(js(&page, "navigator.userAgent").toString().endsWith(" orca/0.1.0"));
+        QCOMPARE(js(&page, "navigator.userAgentData.brands.map(b => b.brand).sort().join()").toString(),
+                 "Chromium," + Identity::greaseBrand(major.toInt()) + ",orca");
+        QCOMPARE(js(&page, "navigator.languages[0]").toString().contains("Latn"), false);
+        QCOMPARE(js(&page, "typeof (window.chrome || {}).loadTimes").toString(), QString("undefined"));
     }
     delete profile;
 }

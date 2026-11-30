@@ -4,6 +4,7 @@ QT += widgets webenginewidgets svg dbus network sql webchannel printsupport test
 CONFIG += link_pkgconfig
 PKGCONFIG += libsecret-1 libcrypto
 CONFIG += c++20 testcase
+DEFINES += ORCA_VERSION=\\\"0.1.0\\\"
 DESTDIR = .
 OBJECTS_DIR = obj
 MOC_DIR = moc

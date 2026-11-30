@@ -4,6 +4,7 @@
 #include "config.h"
 #include "downloads.h"
 #include "home.h"
+#include "identity.h"
 #include "input.h"
 #include "instance.h"
 #include "notify.h"
@@ -68,6 +69,7 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     app.setApplicationName("orca");
     app.setDesktopFileName("orca");
+    app.setApplicationVersion(ORCA_VERSION);
     app.setWindowIcon(QIcon::fromTheme("orca"));
     app.setQuitOnLastWindowClosed(true);
 
@@ -93,6 +95,7 @@ int main(int argc, char **argv)
     }
     profile->setHttpCacheMaximumSize(config.cacheMB * 1024 * 1024);
     profile->setSpellCheckEnabled(false);
+    Identity::apply(profile);
 
     Interceptor interceptor([&sites](const QString &firstParty) { return sites.adsAllowed(firstParty); });
     profile->setUrlRequestInterceptor(&interceptor);
