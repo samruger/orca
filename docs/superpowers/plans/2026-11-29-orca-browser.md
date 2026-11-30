@@ -356,6 +356,64 @@ What the window must do:
   nothing on Qt 6.11, drop it and ledger it.
 - [ ] Step 6: commit "One running orca, light engine flags, persistent and private profiles".
 
+### Task 8b: Passwords
+
+**Files:** Create `src/vault.h/.cpp`, `src/passwords.h/.cpp`, `src/chromium.h/.cpp`, `src/forms.js` (in
+`icons.qrc`). Modify `orca.pro` to add `CONFIG += link_pkgconfig`, `PKGCONFIG += libsecret-1 libcrypto`, and
+`QT += sql webchannel`. Test: `tests/tst_orca.cpp`.
+
+**Interfaces:**
+- Produces:
+  - `struct Login { QString origin, user, password; }`, where `origin` is `scheme://host[:port]`.
+  - `class Vault`, an interface:
+    - `virtual QList<Login> find(const QString &origin)`
+    - `virtual QList<Login> all()`, whose passwords are empty
+    - `virtual bool save(const Login&)`, which replaces the same origin and user
+    - `virtual bool remove(const QString &origin, const QString &user)`
+    - `virtual QString password(const QString &origin, const QString &user)`
+  - `MemoryVault` is for tests. `KeyringVault` uses libsecret's sync API with a schema `org.orca.Password` and
+    attributes `origin` and `user`. Its constructor takes a `QString tag` that tests set to an extra attribute, so
+    test items never mix with real ones and are cleaned up.
+  - `enum class Offer { None, Save, Update }` and `Offer Passwords::offerFor(Vault&, const Login&, bool never)`:
+    - `None` when the password is empty, or when the same password is already saved
+    - `Update` when the user is saved with another password
+    - otherwise `Save`
+    - `never` gives `None`
+  - `Sites` gains `bool neverSave(host)` and `void setNeverSave(host, bool)`.
+  - Chromium import:
+    - `QByteArray Chromium::decrypt(const QByteArray &value, const QByteArray &safeStoragePassword)`:
+      - `v11` takes the key `PBKDF2-HMAC-SHA1(password, "saltysalt", 1 iteration, 16 bytes)`.
+      - `v10` uses the password `peanuts`.
+      - Both use AES-128-CBC with an IV of 16 spaces and PKCS#7 padding, and give an empty result on failure.
+    - `QList<Login> Chromium::readLogins(const QString &loginDataPath, const QByteArray &safeStorage)` copies the
+      file to a temp path first (Chromium locks it), and reads `origin_url`, `username_value`, and
+      `password_value` from `logins` where `blacklisted_by_user = 0`.
+    - `QByteArray Chromium::safeStorage()` looks up libsecret schema `chrome_libsecret_os_crypt_password_v2` with
+      attribute `application=chromium`, falls back to `chrome_libsecret_os_crypt_password_v1`, and is empty when
+      neither is found.
+  - `forms.js` is injected as a `QWebEngineScript` in `ApplicationWorld` at `DocumentReady` on all frames:
+    - On a form submit, or a click or Enter on a form holding a visible `input[type=password]`, it sends
+      `{origin, user, password}` over a `QWebChannel` object `orca`.
+    - The user is the nearest preceding text or email input.
+    - It exposes `fill(user, password)` to the C++ side.
+
+- [ ] Step 1: tests:
+  - `offer_cases` covers all four outcomes.
+  - `memory_vault_replace_remove`.
+  - `keyring_roundtrip`: save, find, password, all, and remove with a test tag. It is `QSKIP`ped when no Secret
+    Service is on the session bus.
+  - `chromium_decrypt_v11_v10` encrypts known text with OpenSSL in the test, then decrypts it. A wrong key gives
+    an empty result.
+  - `chromium_read_logins_fixture` creates a SQLite `logins` table in a temp dir, with one blacklisted row.
+- [ ] Step 2: run. Expected: it fails to build.
+- [ ] Step 3: implement, and wire up the window: the save bar, the key icon, the Passwords dialog, and "Import from
+  Chromium" doing bookmarks plus passwords with a count of each in a notification.
+- [ ] Step 4: run. Expected: pass.
+  - Check by hand on a local test login form (`tests/pages/login.html`, which posts to itself): sign in, save,
+    reload, and it fills.
+  - Never print a real password in a log or tool output.
+- [ ] Step 5: commit "Save, fill, and import passwords".
+
 ### Task 9: Package, default browser, measure
 
 **Files:** Create `bin/install`, `bin/measure`, `pkgbuild/PKGBUILD`, `pkgbuild/orca.desktop`, `pkgbuild/orca.svg`.

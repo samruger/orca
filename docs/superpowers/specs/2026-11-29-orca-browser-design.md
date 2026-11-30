@@ -28,6 +28,19 @@ uses clearly less memory than Chromium on the same page.
   with open, show in folder, and cancel. A desktop notification fires when one finishes.
 - **Bookmarks:** the star adds or removes the current page. The bookmarks button lists them, and each can be renamed
   or deleted. They are stored in a plain JSON file, and there is a one-time import from Chromium's bookmarks.
+- **Passwords** (added at the user's request mid-build: "have it fill and save passwords and import chromium
+  too"):
+  - **Saving:** after you sign in on a page, a slim bar asks "Save password for <user> on <site>? Save / Never for
+    this site". If that user is already saved with a different password, it asks to update instead.
+  - **Storage:** passwords are kept in the system keyring (GNOME Keyring, through libsecret), never in orca's own
+    files.
+  - **Filling:** with one saved login for the site, orca fills the form when the page loads. With more than one,
+    a key icon in the address bar lists the usernames, and picking one fills it.
+  - **Managing:** "Passwords" in the menu lists saved logins (site, user), with copy password and delete.
+  - **Import from Chromium:** one menu item imports bookmarks and passwords. Passwords are read from Chromium's
+    `Login Data`, decrypted with its "Chromium Safe Storage" key from the same keyring.
+  - **How it works:** the form-watching script runs in an isolated world, so page scripts cannot see it or the
+    passwords it fills.
 - **History:** kept for address-bar suggestions, with "clear history" in the menu.
 - **The rest of a modern browser:**
   - find in page (Ctrl+F)
@@ -56,7 +69,7 @@ uses clearly less memory than Chromium on the same page.
 ## Non-goals
 
 - Tabs, a second window, split views.
-- Sync, accounts, a password manager, form autofill. A password manager app still works alongside it.
+- Sync, accounts, autofill of addresses and cards.
 - Browser extensions.
 - Cosmetic ad filtering (hiding page elements). orca only blocks requests.
 - Widevine DRM (Netflix and similar). This may not work, and orca will not chase it.
