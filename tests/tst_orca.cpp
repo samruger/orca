@@ -3,6 +3,7 @@
 #include "blocklist.h"
 #include "config.h"
 #include "store.h"
+#include "downloads.h"
 
 static const QString SEARCH = "https://duckduckgo.com/?q=%s";
 
@@ -23,6 +24,7 @@ private slots:
     void history_skips_internal();
     void sites_persist();
     void store_corrupt_file_kept_as_bad();
+    void unique_name_cases();
 };
 
 void Tests::resolve_data()
@@ -253,6 +255,27 @@ void Tests::store_corrupt_file_kept_as_bad()
     bm.toggle(QUrl("https://a.org/"), "A");
     QCOMPARE(get(d.filePath("bookmarks.json.bad")), QByteArray("[[[ broken"));
     QCOMPARE(Bookmarks(d.filePath("bookmarks.json")).all().size(), 1);
+}
+
+void Tests::unique_name_cases()
+{
+    QTemporaryDir d;
+    QCOMPARE(Downloads::uniqueName(d.path(), "a.pdf"), QString("a.pdf"));
+    put(d.filePath("a.pdf"), "x");
+    QCOMPARE(Downloads::uniqueName(d.path(), "a.pdf"), QString("a (1).pdf"));
+    put(d.filePath("a (1).pdf"), "x");
+    QCOMPARE(Downloads::uniqueName(d.path(), "a.pdf"), QString("a (2).pdf"));
+    put(d.filePath("a.tar.gz"), "x");
+    QCOMPARE(Downloads::uniqueName(d.path(), "a.tar.gz"), QString("a (1).tar.gz"));
+    QCOMPARE(Downloads::uniqueName(d.path(), "../../etc/passwd"), QString("passwd"));
+    QCOMPARE(Downloads::uniqueName(d.path(), ""), QString("download"));
+    QCOMPARE(Downloads::uniqueName(d.path(), "/"), QString("download"));
+    put(d.filePath(".bashrc"), "x");
+    QCOMPARE(Downloads::uniqueName(d.path(), ".bashrc"), QString(".bashrc (1)"));
+    put(d.filePath("noext"), "x");
+    QCOMPARE(Downloads::uniqueName(d.path(), "noext"), QString("noext (1)"));
+    put(d.filePath("v1.2 notes.txt"), "x");
+    QCOMPARE(Downloads::uniqueName(d.path(), "v1.2 notes.txt"), QString("v1.2 notes (1).txt"));
 }
 
 QTEST_MAIN(Tests)
