@@ -1,6 +1,6 @@
 pkgname=orca
 pkgver=0.1.0
-pkgrel=2
+pkgrel=3
 pkgdesc='A light, single-window web browser on Qt WebEngine'
 arch=('x86_64')
 license=('MIT')

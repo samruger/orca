@@ -1,4 +1,5 @@
 #include "chromium.h"
+#include <QDir>
 #include <QFile>
 #include <QSqlDatabase>
 #include <QSqlQuery>
@@ -96,6 +97,33 @@ QByteArray safeStorage()
 {
     QByteArray k = lookup("chrome_libsecret_os_crypt_password_v2");
     return k.isEmpty() ? lookup("chrome_libsecret_os_crypt_password_v1") : k;
+}
+
+QString profileDir() { return QDir::homePath() + "/.config/chromium/Default"; }
+
+QString summary(const Imported &got)
+{
+    QString s = QString("%1 bookmark%2").arg(got.bookmarks).arg(got.bookmarks == 1 ? "" : "s");
+    if (got.logins >= 0)
+        return s + QString(" and %1 password%2 added.").arg(got.logins).arg(got.logins == 1 ? "" : "s");
+    return s + " added; Chromium's passwords could not be read (its key is not in the keyring).";
+}
+
+Imported importAll(Bookmarks &bookmarks, Vault &vault, const QString &dir, const QByteArray &key)
+{
+    Imported out;
+    out.bookmarks = bookmarks.importChromium(dir + "/Bookmarks");
+    const QString logins = dir + "/Login Data";
+    if (!QFile::exists(logins))
+        return out;
+    if (key.isEmpty()) {
+        out.logins = -1;
+        return out;
+    }
+    for (const auto &l : readLogins(logins, key))
+        if (Passwords::offerFor(vault, l, false) != Offer::None && vault.save(l))
+            ++out.logins;
+    return out;
 }
 
 }

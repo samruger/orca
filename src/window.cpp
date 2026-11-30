@@ -1,5 +1,6 @@
 #include "window.h"
 #include "blocklist.h"
+#include "chromium.h"
 #include "downloads.h"
 #include "icons.h"
 #include "input.h"
@@ -910,18 +911,12 @@ void Window::contextMenu(const QPoint &at)
 
 void Window::importChromium()
 {
-    const QString base = QDir::homePath() + "/.config/chromium/Default/";
-    const int marks = parts.bookmarks->importChromium(base + "Bookmarks");
-    int logins = -1;
-    if (parts.vault)
-        logins = importChromiumLogins(base + "Login Data");
-    QString body = QString("%1 bookmark%2").arg(marks).arg(marks == 1 ? "" : "s");
-    if (logins >= 0)
-        body += QString(" and %1 password%2").arg(logins).arg(logins == 1 ? "" : "s");
-    else if (parts.vault)
-        body += "; Chromium's passwords could not be read";
-    Notify::send("Imported from Chromium", body + " added.");
-    ask("Imported from Chromium: " + body + " added.", {{"OK", [this] { hideBar(); }, true}});
+    const auto got = parts.vault ? Chromium::importAll(*parts.bookmarks, *parts.vault, Chromium::profileDir(), Chromium::safeStorage())
+                                 : Chromium::Imported{parts.bookmarks->importChromium(Chromium::profileDir() + "/Bookmarks"), 0};
+    const QString body = Chromium::summary(got);
+    Notify::send("Imported from Chromium", body);
+    ask("Imported from Chromium: " + body, {{"OK", [this] { hideBar(); }, true}});
+    fillFor(mainPage->url());
 }
 
 // ------------------------------------------------------------------ find, popups, inspect, print, fullscreen

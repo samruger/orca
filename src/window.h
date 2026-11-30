@@ -62,8 +62,10 @@ public:
     };
     void ask(const QString &text, const QList<Choice> &choices, const QString &icon = "info");
     void hideBar();
+    void importChromium();
     void offerSave(const QString &origin, const QString &user, const QString &password);
     void helperReady(const QString &origin);
+    void fillOnRequest(const QString &origin);
 
 protected:
     void closeEvent(QCloseEvent *e) override;
@@ -85,7 +87,6 @@ private:
     void showHistory();
     void showDownloads();
     void showMenu();
-    void importChromium();
     void contextMenu(const QPoint &at);
     void find(bool backwards = false);
     void showFind();
@@ -100,7 +101,6 @@ private:
     void managePasswords();
     void pickLogin();
     void fillFor(const QUrl &url);
-    int importChromiumLogins(const QString &loginDataPath);
     QString host() const;
     bool escape();
 
@@ -139,6 +139,7 @@ public:
 public slots:
     void submitted(const QString &origin, const QString &user, const QString &password);
     void ready(const QString &origin);
+    void wantFill(const QString &origin);
 
 private:
     Window *window;

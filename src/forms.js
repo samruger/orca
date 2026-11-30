@@ -4,7 +4,7 @@
   if (window.__orcaForms) return;
   window.__orcaForms = true;
   let bridge = null, sent = "";
-  // Once connected, say so: orca fills a saved login then, which is never too early for this page.
+  // Once connected, say so: orca then shows its key icon if this site has a saved login. It fills nothing yet.
   new QWebChannel(qt.webChannelTransport, ch => {
     bridge = ch.objects.orca;
     if (window === window.top) bridge.ready(location.origin);
@@ -40,6 +40,19 @@
   document.addEventListener("keydown", e => {
     if (e.key === "Enter" && e.target && e.target.type === "password") report(e.target.form || null);
   }, true);
+
+  // A saved login is filled only when a person goes to the form: a real click or tap on the username or password
+  // field, or Tab into it. Filling on load would hand the password to every script on the page before anyone
+  // touched it. Events a script makes up (el.click(), dispatchEvent) are not trusted, so they never ask.
+  const loginField = el => el && el.tagName === "INPUT" && visible(el) &&
+    (el.type === "password" || (passwords().length && userFor(passwords()[0]) === el));
+  function wanted(e) {
+    if (!e.isTrusted || !bridge || window !== window.top || !loginField(e.target)) return;
+    const pw = passwords()[0];
+    if (pw && !pw.value) bridge.wantFill(location.origin);
+  }
+  document.addEventListener("pointerdown", wanted, true);
+  document.addEventListener("keyup", e => { if (e.key === "Tab") wanted(e); }, true);
 
   // Set a value the way typing would, so pages built on frameworks that watch input events notice it.
   function put(el, value) {

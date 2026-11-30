@@ -44,13 +44,16 @@ scripts run through `bash`.
   - After you sign in, a bar offers to save the password, or to update it if it changed. "Never for this site"
     stops it asking.
   - Passwords go in the system keyring (GNOME Keyring), never in orca's own files.
-  - With one saved login for a site, orca fills the form when the page loads. With several, the key icon in the
-    address bar lists them.
+  - Nothing is filled when a page loads, because the page's scripts could read it before you touched the form.
+    The key icon in the address bar shows that the site has a saved login. Click or Tab into the username or
+    password field and orca fills it. With several logins it lists them; you can also pick from the key icon.
+    Clicks a script makes up don't count.
   - "Passwords…" in the menu lists them, with copy and delete.
 - **History:** orca keeps the 5000 most recent pages. The address bar suggests them as you type. "History…"
   (Ctrl+H) lists them newest first, with search, open, and delete for each, and clear all. Private windows keep
   none.
-- **Import from Chromium:** brings over bookmarks and passwords in one step.
+- **Import from Chromium:** brings over bookmarks and passwords in one step, from the menu or with
+  `orca --import-chromium`. A running orca does the import itself.
 - **Ads and trackers:** requests to about 88,000 listed domains are blocked (StevenBlack's hosts list, refreshed
   weekly). The menu shows how many were blocked on the page, and "Allow ads on this site" turns blocking off there.
 - **Also:**
@@ -166,6 +169,7 @@ C++20, Qt 6 (base, WebEngine, WebChannel, SVG, Wayland), libsecret, OpenSSL. Bui
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | **Passwords fill when you go to the form, not on load:** a page's scripts can no longer read a saved password before you click or Tab into its login form. `orca --import-chromium` imports from the command line. |
 | 2026-11-29 | **An icon of its own:** a fin rising through the water inside a globe, in color for the launcher and in one color for bars. |
 | 2026-11-29 | **History list:** "History…" (Ctrl+H) shows visited pages newest first, with search, open, delete, and clear all. |
 | 2026-11-29 | **First version:** one window and one page; toolbar, address bar with suggestions, right-click menu, downloads, bookmarks, passwords in the keyring, import from Chromium, ad and tracker blocking, sign-in popups as a panel, Omarchy theme, one running copy, installed as a package and set as the default browser. |

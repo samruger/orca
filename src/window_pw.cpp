@@ -22,6 +22,11 @@
 #include <QWebEngineScript>
 #include <QWebEngineScriptCollection>
 
+static QString js(const QString &s)
+{
+    return QString::fromUtf8(QJsonDocument(QJsonArray{s}).toJson(QJsonDocument::Compact)).mid(1).chopped(1);
+}
+
 Bridge::Bridge(Window *w) : QObject(w), window(w) {}
 
 void Bridge::submitted(const QString &origin, const QString &user, const QString &password)
@@ -30,12 +35,25 @@ void Bridge::submitted(const QString &origin, const QString &user, const QString
 }
 
 void Bridge::ready(const QString &origin) { window->helperReady(origin); }
+void Bridge::wantFill(const QString &origin) { window->fillOnRequest(origin); }
 
 void Window::helperReady(const QString &origin)
 {
     // Only the page in view, not a frame of some other site inside it.
     if (origin == Passwords::originOf(mainPage->url().toString()))
         fillFor(mainPage->url());
+}
+
+void Window::fillOnRequest(const QString &origin)
+{
+    if (!parts.vault || origin != Passwords::originOf(mainPage->url().toString()))
+        return;
+    const auto logins = parts.vault->find(origin);
+    if (logins.size() == 1)
+        mainPage->runJavaScript("window.__orcaFill && window.__orcaFill(" + js(logins[0].user) + ", " + js(logins[0].password) + ")",
+                                QWebEngineScript::ApplicationWorld);
+    else if (logins.size() > 1)
+        pickLogin();                    // several: the person picks which, from a list at the pointer
 }
 
 void Window::setupPasswords()
@@ -77,22 +95,14 @@ void Window::offerSave(const QString &origin, const QString &user, const QString
         "key");
 }
 
-static QString js(const QString &s)
-{
-    return QString::fromUtf8(QJsonDocument(QJsonArray{s}).toJson(QJsonDocument::Compact)).mid(1).chopped(1);
-}
-
 void Window::fillFor(const QUrl &url)
 {
     if (!parts.vault) {
         keyAct->setVisible(false);
         return;
     }
-    const auto logins = parts.vault->find(Passwords::originOf(url.toString()));
-    keyAct->setVisible(!logins.isEmpty());
-    if (logins.size() == 1)
-        mainPage->runJavaScript("window.__orcaFill && window.__orcaFill(" + js(logins[0].user) + ", " + js(logins[0].password) + ")",
-                                QWebEngineScript::ApplicationWorld);
+    // Only the key icon: nothing is filled until the person goes to the form (see fillOnRequest).
+    keyAct->setVisible(!parts.vault->find(Passwords::originOf(url.toString())).isEmpty());
 }
 
 void Window::pickLogin()
@@ -168,17 +178,3 @@ void Window::managePasswords()
     d.exec();
 }
 
-int Window::importChromiumLogins(const QString &path)
-{
-    if (!QFile::exists(path))
-        return 0;
-    const QByteArray key = Chromium::safeStorage();
-    if (key.isEmpty())
-        return -1;
-    int added = 0;
-    for (const auto &l : Chromium::readLogins(path, key))
-        if (Passwords::offerFor(*parts.vault, l, false) != Offer::None && parts.vault->save(l))
-            ++added;
-    fillFor(mainPage->url());
-    return added;
-}

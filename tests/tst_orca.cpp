@@ -55,6 +55,7 @@ private slots:
     void keyring_roundtrip();
     void chromium_decrypt_v11_v10();
     void chromium_read_logins_fixture();
+    void chromium_import_all();
     void instance_forwards_args();
     void chromium_flags_are_light();
     void window_end_to_end();
@@ -523,6 +524,40 @@ void Tests::chromium_read_logins_fixture()
     QVERIFY(Chromium::readLogins(d.filePath("missing"), "k3y").isEmpty());
 }
 
+void Tests::chromium_import_all()
+{
+    QTemporaryDir d;
+    QDir().mkpath(d.filePath("Default"));
+    put(d.filePath("Default/Bookmarks"), R"({"roots": {"bookmark_bar": {"type": "folder", "children": [
+        {"type": "url", "name": "Wiki", "url": "https://en.wikipedia.org/"}]}}})");
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase("QSQLITE", "importall");
+        db.setDatabaseName(d.filePath("Default/Login Data"));
+        QVERIFY(db.open());
+        QSqlQuery q(db);
+        QVERIFY(q.exec("CREATE TABLE logins (origin_url TEXT, username_value TEXT, password_value BLOB, blacklisted_by_user INTEGER)"));
+        QSqlQuery i(db);
+        i.prepare("INSERT INTO logins VALUES (?, ?, ?, 0)");
+        i.addBindValue("https://a.org/login");
+        i.addBindValue("sam");
+        i.addBindValue(encrypt("pw-a", "k3y", "v11"));
+        QVERIFY(i.exec());
+        db.close();
+    }
+    QSqlDatabase::removeDatabase("importall");
+    Bookmarks bm(d.filePath("bookmarks.json"));
+    MemoryVault v;
+    auto got = Chromium::importAll(bm, v, d.filePath("Default"), "k3y");
+    QCOMPARE(got.bookmarks, 1);
+    QCOMPARE(got.logins, 1);
+    QCOMPARE(v.password("https://a.org", "sam"), QString("pw-a"));
+    got = Chromium::importAll(bm, v, d.filePath("Default"), "k3y");    // a second time adds nothing
+    QCOMPARE(got.bookmarks, 0);
+    QCOMPARE(got.logins, 0);
+    QCOMPARE(Chromium::importAll(bm, v, d.filePath("Default"), QByteArray()).logins, -1);   // no key: say so
+    QCOMPARE(Chromium::importAll(bm, v, d.filePath("nowhere"), "k3y").logins, 0);
+}
+
 void Tests::instance_forwards_args()
 {
     const QString name = "orca-test-" + QString::number(QCoreApplication::applicationPid());
@@ -679,6 +714,20 @@ void Tests::window_end_to_end()
         QCOMPARE(vault.find(origin).size(), 1);
         QCOMPARE(vault.password(origin, "sam@example.org"), QString("hunter2"));
         load(base + "login.html");
+        // Nothing is filled when the page loads: its scripts could read it before anyone touched the form.
+        QTest::qWait(1500);
+        QCOMPARE(js(w.page(), "document.querySelector('input[type=password]').value").toString(), QString());
+        // Nor when the page's own script clicks or focuses the field: only a person's click counts.
+        js(w.page(), "const p = document.querySelector('input[type=password]'); p.focus(); p.click();"
+                     "p.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}))");
+        QTest::qWait(1000);
+        QCOMPARE(js(w.page(), "document.querySelector('input[type=password]').value").toString(), QString());
+        // A real click into the password field fills the saved login.
+        const QVariantList r = js(w.page(), "const b = document.querySelector('input[type=password]').getBoundingClientRect();"
+                                            "[b.left + b.width / 2, b.top + b.height / 2]").toList();
+        QCOMPARE(r.size(), 2);
+        QWidget *input = QWebEngineView::forPage(w.page())->focusProxy();
+        QTest::mouseClick(input, Qt::LeftButton, {}, QPoint(r[0].toInt(), r[1].toInt()));
         QTRY_COMPARE_WITH_TIMEOUT(js(w.page(), "document.querySelector('input[type=password]').value").toString(), QString("hunter2"), 10000);
         QCOMPARE(js(w.page(), "document.querySelector('input[type=email]').value").toString(), QString("sam@example.org"));
         QCOMPARE(js(w.page(), "typeof window.__orcaFill").toString(), QString("undefined"));   // the page cannot see the helper

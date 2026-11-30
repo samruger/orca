@@ -1,4 +1,6 @@
 #include "blocklist.h"
+#include "chromium.h"
+#include <cstdio>
 #include "config.h"
 #include "downloads.h"
 #include "home.h"
@@ -40,6 +42,22 @@ int main(int argc, char **argv)
 
     // A running orca takes the arguments and this process is done: no second browser, no second page.
     const QString name = Instance::nameFor(priv);
+
+    // orca --import-chromium: Chromium's bookmarks and passwords, without opening a window. A running orca does it
+    // itself, so its bookmark list in memory never writes over the new ones.
+    if (args.contains("--import-chromium")) {
+        if (Instance::forward(Instance::nameFor(false), {"--import-chromium"})) {
+            printf("Handed to the running orca; it shows what it imported.\n");
+            return 0;
+        }
+        QCoreApplication core(argc, argv);
+        const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + "/orca";
+        Bookmarks bookmarks(dir + "/bookmarks.json");
+        KeyringVault vault;
+        const auto got = Chromium::importAll(bookmarks, vault, Chromium::profileDir(), Chromium::safeStorage());
+        printf("Imported from Chromium: %s\n", qPrintable(Chromium::summary(got)));
+        return got.logins < 0 ? 1 : 0;
+    }
     if (Instance::forward(name, args))
         return 0;
 
@@ -113,6 +131,10 @@ int main(int argc, char **argv)
         Instance instance;
         instance.listen(name);
         QObject::connect(&instance, &Instance::opened, &window, [&](const QStringList &more) {
+            if (more.contains("--import-chromium")) {
+                window.importChromium();
+                return;
+            }
             const auto urls = urlsFrom(more, config);
             if (!urls.isEmpty())
                 window.open(urls.last());
