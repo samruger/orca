@@ -5,6 +5,9 @@
 #include "store.h"
 #include "downloads.h"
 #include "theme.h"
+#include "page.h"
+#include <QWebEngineProfile>
+#include <QWebEngineSettings>
 
 static const QString SEARCH = "https://duckduckgo.com/?q=%s";
 
@@ -30,6 +33,8 @@ private slots:
     void theme_partial_keeps_previous();
     void theme_missing_dir_uses_fallback();
     void theme_reload_on_file_change();
+    void opens_panel_only_for_dialogs();
+    void catcher_forwards_first_url();
 };
 
 void Tests::resolve_data()
@@ -335,6 +340,32 @@ void Tests::theme_reload_on_file_change()
     QCOMPARE(t.accent, QColor("#00ff00"));
     put(d.filePath("colors.toml"), "background = \"#202020\"\nforeground = \"#eeeeee\"\naccent = \"#0000ff\"\n");
     QTRY_COMPARE_WITH_TIMEOUT(t.accent, QColor("#0000ff"), 2000);    // and the watch survived the first switch
+}
+
+void Tests::opens_panel_only_for_dialogs()
+{
+    QVERIFY(Page::opensPanel(QWebEnginePage::WebDialog));
+    QVERIFY(!Page::opensPanel(QWebEnginePage::WebBrowserTab));
+    QVERIFY(!Page::opensPanel(QWebEnginePage::WebBrowserWindow));
+    QVERIFY(!Page::opensPanel(QWebEnginePage::WebBrowserBackgroundTab));
+}
+
+void Tests::catcher_forwards_first_url()
+{
+    QWebEngineProfile profile;                              // off the record: nothing on disk
+    Page page(&profile);
+    page.settings()->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, true);   // the test has no real click
+    QSignalSpy wants(&page, &Page::wantsUrl);
+    QSignalSpy loaded(&page, &QWebEnginePage::loadFinished);
+    // A link that asks for a new tab. Chromium never lets a page open a data: URL as a page, so it is a file.
+    QTemporaryDir d;
+    put(d.filePath("landed.html"), "landed");
+    const QUrl landed = QUrl::fromLocalFile(d.filePath("landed.html"));
+    page.setHtml("<a id=a target=_blank href='landed.html'>go</a>", QUrl::fromLocalFile(d.filePath("start.html")));
+    QVERIFY(loaded.wait(15000));
+    page.runJavaScript("document.getElementById('a').click()");
+    QVERIFY(wants.wait(10000));
+    QCOMPARE(wants.first().first().toUrl(), landed);
 }
 
 QTEST_MAIN(Tests)
