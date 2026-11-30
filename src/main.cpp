@@ -14,7 +14,6 @@
 #include "window.h"
 #include <QApplication>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QWebEngineNotification>
@@ -125,7 +124,6 @@ int main(int argc, char **argv)
     parts.vault = &vault;
     parts.profile = profile;
     parts.priv = priv;
-    parts.lastPath = priv ? QString() : data + "/last";
 
     int code = 0;
     {
@@ -145,12 +143,8 @@ int main(int argc, char **argv)
             window.activateWindow();
         });
 
-        QList<QUrl> start = urlsFrom(args, config);
-        if (start.isEmpty() && !priv) {
-            QFile last(parts.lastPath);
-            if (last.open(QIODevice::ReadOnly))
-                start << QUrl(QString::fromUtf8(last.readAll()).trimmed());
-        }
+        // Each start is a fresh one: the home page, unless orca was given a page to open.
+        const QList<QUrl> start = urlsFrom(args, config);
         window.open(start.isEmpty() || !start.last().isValid() ? QUrl(config.home) : start.last());
         window.show();
         code = app.exec();

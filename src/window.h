@@ -38,7 +38,6 @@ struct Parts {
     Vault *vault = nullptr;
     QWebEngineProfile *profile = nullptr;
     bool priv = false;
-    QString lastPath;          // where the last page is kept between runs; empty in private mode
 };
 
 // orca's one window: the toolbar, the address bar, and the one page.
@@ -68,7 +67,6 @@ public:
     void fillOnRequest(const QString &origin);
 
 protected:
-    void closeEvent(QCloseEvent *e) override;
     bool eventFilter(QObject *o, QEvent *e) override;
 
 private:

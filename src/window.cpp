@@ -11,7 +11,6 @@
 #include <QAction>
 #include <QApplication>
 #include <QClipboard>
-#include <QCloseEvent>
 #include <QCompleter>
 #include <QDateTime>
 #include <QDesktopServices>
@@ -34,7 +33,6 @@
 #include <QPrinter>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QShortcut>
 #include <QStandardItem>
 #include <QStyleHints>
@@ -1092,17 +1090,4 @@ bool Window::eventFilter(QObject *o, QEvent *e)
         panel->move((stage->width() - panel->width()) / 2, 20);
     }
     return QMainWindow::eventFilter(o, e);
-}
-
-void Window::closeEvent(QCloseEvent *e)
-{
-    if (!parts.lastPath.isEmpty()) {
-        const QUrl url = mainPage->url();
-        QSaveFile f(parts.lastPath);
-        if (url.isValid() && !url.isEmpty() && f.open(QIODevice::WriteOnly)) {
-            f.write(url.toString().toUtf8());
-            f.commit();
-        }
-    }
-    QMainWindow::closeEvent(e);
 }
