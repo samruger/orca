@@ -1,3 +1,152 @@
 # orca
 
-A light, single-window browser for Omarchy, on Qt WebEngine.
+A light web browser for Omarchy. It has one window and one page, built on Qt WebEngine (Chromium's engine) with a
+thin Qt Widgets shell. A link that asks for a new tab or window loads in place, so there is never a second page
+process.
+
+## Install
+
+```
+bash bin/install      # builds the package, installs it with pacman, makes orca the default browser
+```
+
+Then `orca` is in the app launcher (Super + Space), and links from other apps open in it. `orca --private` opens a
+session that keeps nothing.
+
+The source can live on a FAT card, which can't hold runnable files, so builds go to `~/.cache/orca-build` and the
+scripts run through `bash`.
+
+## What it does
+
+- **Toolbar:**
+  - back, forward, reload (it turns into stop while a page loads), and home
+  - the address bar, which takes an address or a search
+  - a bookmark star, a bookmarks list, downloads, and a menu
+- **Address bar:**
+  - It suggests matches from bookmarks and history as you type.
+  - It shows a lock for HTTPS, and a warning for plain HTTP or a bad certificate.
+- **Right-click menu,** built from what's under the pointer:
+  - **links:** open, copy, download
+  - **images:** open, copy, save, copy address
+  - **video:** save, copy address
+  - **selected text:** copy, search the web for it
+  - **text fields:** undo, redo, cut, copy, paste, select all, fill saved login
+  - **every page:** back, forward, reload, bookmark, save page, print, view source, inspect
+- **Downloads:** saved straight to `~/Downloads` under a name no other file there has. A notification fires when
+  one finishes. The downloads button shows progress, with open, show in folder, and cancel.
+- **Bookmarks:** the star (Ctrl+D) adds or removes the current page. "Manage bookmarks" renames and deletes them,
+  and the home page shows them as tiles.
+- **Passwords:**
+  - After you sign in, a bar offers to save the password, or to update it if it changed. "Never for this site"
+    stops it asking.
+  - Passwords go in the system keyring (GNOME Keyring), never in orca's own files.
+  - With one saved login for a site, orca fills the form when the page loads. With several, the key icon in the
+    address bar lists them.
+  - "Passwords…" in the menu lists them, with copy and delete.
+- **Import from Chromium:** brings over bookmarks and passwords in one step.
+- **Ads and trackers:** requests to about 88,000 listed domains are blocked (StevenBlack's hosts list, refreshed
+  weekly). The menu shows how many were blocked on the page, and "Allow ads on this site" turns blocking off there.
+- **Also:**
+  - find in page
+  - zoom, remembered for each site
+  - fullscreen video
+  - site permission prompts in a slim bar (camera, microphone, location, notifications, screen), each answer kept
+    for that site
+  - site notifications on the desktop
+  - the PDF viewer
+  - printing
+  - DevTools docked at the bottom (F12), only when asked
+- **Sign-in popups:** a "Sign in with…" window that has to report back to the page opens in a panel over the page,
+  inside the same window, and closes itself when it's done.
+- **Theme:** the window takes its colors from the current Omarchy theme and changes with it. Pages that ask for a
+  dark or light preference get the theme's.
+
+## Keys
+
+| Key | Action |
+|---|---|
+| Ctrl+L, F6 | address bar |
+| Ctrl+R, F5 | reload |
+| Ctrl+Shift+R | reload, skipping the cache |
+| Esc | stop, close a bar or popup, leave fullscreen |
+| Alt+← / Alt+→, mouse side buttons | back / forward |
+| Alt+Home | home |
+| Ctrl+D | bookmark |
+| Ctrl+B | bookmarks |
+| Ctrl+J | downloads |
+| Ctrl+F, Ctrl+G, Ctrl+Shift+G | find, next, previous |
+| Ctrl++ / Ctrl+- / Ctrl+0 | zoom |
+| F11 | fullscreen |
+| F12, Ctrl+Shift+I | inspect |
+| Ctrl+P | print |
+| Ctrl+S | save page |
+| Ctrl+U | view source |
+| Ctrl+Q, Ctrl+W | quit |
+
+## How it stays light
+
+- **One page process:** there's one page at a time, and the engine is limited to one page process.
+- **Video on the GPU:** decoding runs on the Intel GPU through VA-API. `chrome://gpu` shows "Video Decode: Hardware
+  accelerated".
+- **Less kept in memory:** the back-forward cache is off, so pages you've left don't stay alive in memory.
+- **Lighter scrolling:** smooth-scroll animation is off.
+- **Fewer requests:** ad and tracker requests are blocked before they load.
+- **Nothing left behind:** there are no extensions, sync, or background services, and nothing keeps running after
+  the window closes.
+- **One copy running:** a second `orca` command hands its address to the running window, which takes about 0.3 s,
+  and exits.
+
+Measured on 29 Nov 2026 on this laptop (Celeron N4020, 3.6 GB), one page each, after the page settled, with
+`bin/measure`. Chromium ran with a fresh profile and the usual flags.
+
+| Page | orca | Chromium |
+|---|---|---|
+| en.wikipedia.org/wiki/Orca | 447 MB, 5 processes, window in 2.9 s | 549 MB, 12 processes, window in 3.8 s |
+| cnn.com | 562 MB, 6 processes, window in 1.6 s | 744 MB, 16 processes, window in 3.6 s |
+
+Memory is PSS, summed over every process each browser starts. A page renders at the same speed in both, since it's
+the same engine. The difference comes from what orca leaves out, and it grows with every tab Chromium would
+otherwise keep open. Chromium's low-end device mode was tried, and it made no difference here.
+
+## Files
+
+- **`~/.config/orca/config.json`:** settings. Every key is optional:
+
+  ```json
+  {"home": "orca://home", "search": "https://duckduckgo.com/?q=%s", "downloads": "~/Downloads",
+   "cacheMB": 200, "blocklist": "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"}
+  ```
+
+- **`~/.local/share/orca/`:** `bookmarks.json`, `history.json` (the 5000 most recent pages), `sites.json` (zoom,
+  ads, never-save), `last` (the page to reopen), and `profile/` (cookies and site data). Saved passwords are in the
+  keyring, not here.
+- **`~/.cache/orca/`:** the HTTP cache (capped at 200 MB) and `blocklist.txt`.
+
+## Building and testing
+
+```
+bash bin/build        # → ~/.cache/orca-build/orca
+bash bin/test         # Qt Test, offscreen; a test name runs just that test
+bash bin/measure URL  # orca against Chromium on one page
+```
+
+The tests cover:
+
+- address-bar input
+- the blocklist
+- the stores (config, bookmarks, history, site settings)
+- download names
+- the theme
+- the one-page rule
+- passwords, both the keyring and the Chromium import
+- the single-instance hand-off
+- an end-to-end run of a real window offscreen, against a local test server: new-tab links load in place, a
+  sign-in popup opens as the panel, a download lands in the folder, a login is offered, saved and filled
+
+C++20, Qt 6 (base, WebEngine, WebChannel, SVG, Wayland), libsecret, OpenSSL. Built with qmake6 and make.
+
+## Changes
+
+| Date | Change |
+|---|---|
+| 2026-11-29 | **First version:** one window and one page; toolbar, address bar with suggestions, right-click menu, downloads, bookmarks, passwords in the keyring, import from Chromium, ad and tracker blocking, sign-in popups as a panel, Omarchy theme, one running copy, installed as a package and set as the default browser. |

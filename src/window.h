@@ -101,6 +101,7 @@ private:
     void fillFor(const QUrl &url);
     int importChromiumLogins(const QString &loginDataPath);
     QString host() const;
+    bool escape();
 
     Parts parts;
     Page *mainPage = nullptr;

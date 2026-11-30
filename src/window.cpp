@@ -365,18 +365,6 @@ void Window::buildChrome()
     key(QKeySequence("Ctrl+U"), [this] { open(QUrl("view-source:" + mainPage->url().toString())); });
     key(QKeySequence("Ctrl+Q"), [this] { close(); });
     key(QKeySequence("Ctrl+W"), [this] { close(); });
-    key(QKeySequence("Escape"), [this] {
-        if (isFullScreen())
-            toggleFullScreen(false);
-        else if (panel->isVisible())
-            closePopup();
-        else if (findBar->isVisible())
-            closeFind();
-        else if (bar->isVisible())
-            hideBar();
-        else if (loading)
-            mainPage->triggerAction(QWebEnginePage::Stop);
-    });
 }
 
 void Window::restyle()
@@ -440,8 +428,7 @@ void Window::showUrl()
 {
     const QUrl url = mainPage->url();
     if (!address->hasFocus())
-        address->setText(url == QUrl(parts.config.home) || url.isEmpty() || url == QUrl("about:blank") ? QString()
-                                                                                                         : url.toString());
+        address->setText(url.scheme() == "orca" || url.isEmpty() || url == QUrl("about:blank") ? QString() : url.toString());
     const bool on = parts.bookmarks->has(url);
     starAct->setIcon(Icons::get(on ? "star-on" : "star", on ? parts.theme->yellow : parts.theme->fg));
     starAct->setToolTip(on ? "Remove bookmark (Ctrl+D)" : "Bookmark this page (Ctrl+D)");
@@ -984,8 +971,31 @@ void Window::toggleFullScreen(bool on)
 
 // ------------------------------------------------------------------ events
 
+// Esc belongs to the page (closing a site's own dialog, say) unless orca has something of its own to close.
+bool Window::escape()
+{
+    if (isFullScreen())
+        toggleFullScreen(false);
+    else if (panel->isVisible())
+        closePopup();
+    else if (findBar->isVisible())
+        closeFind();
+    else if (bar->isVisible())
+        hideBar();
+    else if (loading)
+        mainPage->triggerAction(QWebEnginePage::Stop);
+    else
+        return false;
+    return true;
+}
+
 bool Window::eventFilter(QObject *o, QEvent *e)
 {
+    if (e->type() == QEvent::KeyPress && static_cast<QKeyEvent *>(e)->key() == Qt::Key_Escape && mainPage && panel) {
+        QWidget *w = qobject_cast<QWidget *>(o);
+        if (w && w->window() == this && o != address && o != findEdit && escape())
+            return true;
+    }
     if (e->type() == QEvent::MouseButtonPress) {
         auto *me = static_cast<QMouseEvent *>(e);
         if (me->button() == Qt::BackButton || me->button() == Qt::ForwardButton) {

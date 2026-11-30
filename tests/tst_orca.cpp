@@ -21,6 +21,7 @@
 #include <openssl/evp.h>
 #include <QWebEngineProfile>
 #include <QWebEngineSettings>
+#include <QWebEngineView>
 
 static const QString SEARCH = "https://duckduckgo.com/?q=%s";
 
@@ -56,6 +57,7 @@ private slots:
     void instance_forwards_args();
     void chromium_flags_are_light();
     void window_end_to_end();
+    void escape_reaches_the_page();
 };
 
 void Tests::resolve_data()
@@ -640,6 +642,43 @@ void Tests::window_end_to_end()
         QTRY_COMPARE_WITH_TIMEOUT(js(w.page(), "document.querySelector('input[type=password]').value").toString(), QString("hunter2"), 10000);
         QCOMPARE(js(w.page(), "document.querySelector('input[type=email]').value").toString(), QString("sam@example.org"));
         QCOMPARE(js(w.page(), "typeof window.__orcaFill").toString(), QString("undefined"));   // the page cannot see the helper
+    }
+    delete profile;
+}
+
+void Tests::escape_reaches_the_page()
+{
+    QTemporaryDir d;
+    Pages pages(QFINDTESTDATA("pages"));
+    QDir().mkpath(d.filePath("theme"));
+    put(d.filePath("theme/colors.toml"), TOKYO);
+    Theme theme(d.filePath("theme"));
+    Bookmarks bookmarks(d.filePath("b.json"));
+    History history(d.filePath("h.json"));
+    Sites sites(d.filePath("s.json"));
+    Downloads downloads(d.filePath("dl"));
+    auto *profile = new QWebEngineProfile();
+    Parts parts;
+    parts.theme = &theme; parts.bookmarks = &bookmarks; parts.history = &history; parts.sites = &sites;
+    parts.downloads = &downloads; parts.profile = profile;
+    {
+        Window w(parts);
+        w.resize(800, 600);
+        w.show();
+        QSignalSpy loaded(w.page(), &QWebEnginePage::loadFinished);
+        w.open(QUrl(QString("http://127.0.0.1:%1/landed.html").arg(pages.serverPort())));
+        QTRY_VERIFY_WITH_TIMEOUT(loaded.count() >= 1 && js(w.page(), "document.readyState").toString() == "complete", 15000);
+        js(w.page(), "window.escs = 0; document.addEventListener('keydown', e => { if (e.key === 'Escape') window.escs++; })");
+        QWebEngineView *v = QWebEngineView::forPage(w.page());
+        QWidget *target = v ? v->focusProxy() : nullptr;
+        QVERIFY(target);
+        target->setFocus();
+        QTest::keyClick(target, Qt::Key_Escape);
+        QTRY_COMPARE_WITH_TIMEOUT(js(w.page(), "window.escs").toInt(), 1, 5000);   // nothing of orca's was open
+        w.ask("a bar", {});
+        QTest::keyClick(target, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(w.barMessage().isEmpty(), 3000);                  // this time orca's bar took it
+        QCOMPARE(js(w.page(), "window.escs").toInt(), 1);
     }
     delete profile;
 }

@@ -80,7 +80,8 @@ static QList<Login> search(const QString &tag, const QString &origin, bool withS
     QList<Login> out;
     GHashTable *h = attrs(tag, origin);
     GError *err = nullptr;
-    const int flags = SECRET_SEARCH_ALL | SECRET_SEARCH_UNLOCK | (withSecrets ? SECRET_SEARCH_LOAD_SECRETS : 0);
+    // No unlocking here: this runs on every page load, and a locked keyring would ask each time.
+    const int flags = SECRET_SEARCH_ALL | (withSecrets ? SECRET_SEARCH_LOAD_SECRETS : 0);
     GList *items = secret_service_search_sync(nullptr, schema(), h, SecretSearchFlags(flags), nullptr, &err);
     g_hash_table_unref(h);
     if (err) {

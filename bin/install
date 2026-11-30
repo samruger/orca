@@ -1,0 +1,13 @@
+#!/bin/bash
+# Builds the package and installs it, then makes orca the default browser. makepkg works in a copy on the home
+# drive, because the FAT card the source lives on cannot hold the runnable files a build makes.
+set -e
+src="$(cd "$(dirname "$0")/.." && pwd)"
+work="${ORCA_PKG:-$HOME/.cache/orca-pkg}"
+rm -rf "$work" && mkdir -p "$work/pkgbuild"
+cp -r "$src/bin" "$src/src" "$src/orca.pro" "$src/LICENSE" "$work/"
+cp "$src/pkgbuild/"* "$work/pkgbuild/"
+cd "$work/pkgbuild" && makepkg -fsi --noconfirm
+# The same call omarchy-default-browser makes for the browsers it knows.
+env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser orca.desktop
+echo "orca installed; default browser: $(xdg-settings get default-web-browser)"

@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Name=orca
+GenericName=Web Browser
+Comment=A light, single-window web browser
+Exec=orca %U
+Icon=orca
+Terminal=false
+StartupWMClass=orca
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+Keywords=web;browser;internet;
+Actions=private;
+
+[Desktop Action private]
+Name=New private window
+Exec=orca --private
