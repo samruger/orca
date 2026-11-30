@@ -1,0 +1,8 @@
+#!/bin/bash
+# Builds and runs the tests offscreen. Arguments go to the test binary (a test name runs only that test).
+set -e
+src="$(cd "$(dirname "$0")/.." && pwd)"
+out="${ORCA_BUILD:-$HOME/.cache/orca-build}/tests"
+mkdir -p "$out"
+(cd "$out" && qmake6 "$src/tests/orca_tests.pro" -o Makefile >/dev/null && make -s -j2)
+QT_QPA_PLATFORM=offscreen QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" "$out/orca_tests" "$@"

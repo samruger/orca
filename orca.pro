@@ -1,0 +1,11 @@
+TEMPLATE = app
+TARGET = orca
+QT += widgets webenginewidgets svg dbus network
+CONFIG += c++20
+DESTDIR = .
+OBJECTS_DIR = obj
+MOC_DIR = moc
+RCC_DIR = rcc
+SOURCES += $$files(src/*.cpp)
+HEADERS += $$files(src/*.h)
+RESOURCES += $$files(src/*.qrc)

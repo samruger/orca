@@ -4,3 +4,4 @@ Makefile
 .qmake.stash
 moc_*
 qrc_*
+.superpowers/

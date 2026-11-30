@@ -1,0 +1,13 @@
+TEMPLATE = app
+TARGET = orca_tests
+QT += widgets webenginewidgets svg dbus network testlib
+CONFIG += c++20 testcase
+DESTDIR = .
+OBJECTS_DIR = obj
+MOC_DIR = moc
+RCC_DIR = rcc
+INCLUDEPATH += ../src
+SOURCES += tst_orca.cpp $$files(../src/*.cpp)
+SOURCES -= ../src/main.cpp
+HEADERS += $$files(../src/*.h)
+RESOURCES += $$files(../src/*.qrc)

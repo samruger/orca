@@ -1,0 +1,8 @@
+#!/bin/bash
+# Builds orca into $ORCA_BUILD/orca (default ~/.cache/orca-build). The source lives on a FAT card that cannot hold
+# runnable files, so the build goes to the home drive instead of ./build.
+set -e
+src="$(cd "$(dirname "$0")/.." && pwd)"
+out="${ORCA_BUILD:-$HOME/.cache/orca-build}"
+mkdir -p "$out"
+cd "$out" && qmake6 "$src/orca.pro" -o Makefile >/dev/null && make -s -j2
