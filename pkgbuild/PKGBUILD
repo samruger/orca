@@ -1,6 +1,6 @@
 pkgname=orca
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc='A light, single-window web browser on Qt WebEngine'
 arch=('x86_64')
 license=('MIT')
@@ -17,5 +17,6 @@ package() {
   install -Dm755 "$srcdir/build/orca" "$pkgdir/usr/bin/orca"
   install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 "$startdir/orca.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/orca.svg"
+  install -Dm644 "$startdir/orca-symbolic.svg" "$pkgdir/usr/share/icons/hicolor/symbolic/apps/orca-symbolic.svg"
   install -Dm644 "$startdir/orca.desktop" "$pkgdir/usr/share/applications/orca.desktop"
 }

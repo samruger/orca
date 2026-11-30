@@ -10,4 +10,4 @@ cp "$src/pkgbuild/"* "$work/pkgbuild/"
 cd "$work/pkgbuild" && makepkg -fsi --noconfirm
 # The same call omarchy-default-browser makes for the browsers it knows.
 env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings set default-web-browser orca.desktop
-echo "orca installed; default browser: $(xdg-settings get default-web-browser)"
+echo "orca installed; default browser: $(env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings get default-web-browser)"

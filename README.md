@@ -1,3 +1,5 @@
+<img src="pkgbuild/orca.svg" width="96" alt="orca's icon: a fin rising through the water inside a globe">
+
 # orca
 
 A light web browser for Omarchy. It has one window and one page, built on Qt WebEngine (Chromium's engine) with a
@@ -164,5 +166,6 @@ C++20, Qt 6 (base, WebEngine, WebChannel, SVG, Wayland), libsecret, OpenSSL. Bui
 
 | Date | Change |
 |---|---|
+| 2026-11-29 | **An icon of its own:** a fin rising through the water inside a globe, in color for the launcher and in one color for bars. |
 | 2026-11-29 | **History list:** "History…" (Ctrl+H) shows visited pages newest first, with search, open, delete, and clear all. |
 | 2026-11-29 | **First version:** one window and one page; toolbar, address bar with suggestions, right-click menu, downloads, bookmarks, passwords in the keyring, import from Chromium, ad and tracker blocking, sign-in popups as a panel, Omarchy theme, one running copy, installed as a package and set as the default browser. |
