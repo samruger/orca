@@ -75,6 +75,7 @@ scripts run through `bash`.
 
 | Key | Action |
 |---|---|
+| 2026-11-30 | **Languages the way Chrome sends them:** Qt gave "en-Latn-US, en-Latn" (with a script part Chrome never sends) for both the Accept-Language header and `navigator.languages`. eBay let the home page load but blocked searches. orca now sends "en-US,en;q=0.9". |
 | Ctrl+L, F6 | address bar |
 | Ctrl+R, F5 | reload |
 | Ctrl+Shift+R | reload, skipping the cache |

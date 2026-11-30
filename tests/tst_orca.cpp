@@ -795,6 +795,9 @@ void Tests::identity_accept_language()
     QCOMPARE(Identity::acceptLanguage({"fr"}), QString("fr"));
     QCOMPARE(Identity::acceptLanguage({}), QString("en-US,en;q=0.9"));
     QCOMPARE(Identity::acceptLanguage({"C"}), QString("en-US,en;q=0.9"));
+    // What Qt 6.11 itself gives for en_US: script forms Chrome never sends.
+    QCOMPARE(Identity::acceptLanguage({"en-Latn-US", "en-US", "en-Latn", "en"}), QString("en-US,en;q=0.9"));
+    QCOMPARE(Identity::acceptLanguage({"zh-Hant-TW"}), QString("zh-TW,zh;q=0.9"));
 }
 
 // What a site sees: the header, the user agent, and window.chrome in its own world, before its scripts run.

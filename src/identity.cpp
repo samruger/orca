@@ -17,9 +17,15 @@ QString Identity::acceptLanguage(const QStringList &uiLanguages)
 {
     // Each language, then its base language if that is not listed ("en-US" brings "en"), with q falling by 0.1 the
     // way Chrome writes it.
+    // Qt lists script forms too ("en-Latn-US", "en-Latn") and Chrome never sends those: a bot wall reads them as
+    // a browser that is not Chrome, so the script part is dropped ("en-Latn-US" is "en-US").
     QStringList langs;
     for (QString l : uiLanguages) {
         l.replace('_', '-');
+        QStringList parts = l.split('-');
+        if (parts.size() > 1 && parts[1].size() == 4)
+            parts.removeAt(1);
+        l = parts.join('-');
         if (l.isEmpty() || l == "C" || l == "POSIX")
             continue;
         if (!langs.contains(l, Qt::CaseInsensitive))
