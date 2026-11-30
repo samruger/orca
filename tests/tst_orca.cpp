@@ -4,6 +4,7 @@
 #include "config.h"
 #include "store.h"
 #include "downloads.h"
+#include "theme.h"
 
 static const QString SEARCH = "https://duckduckgo.com/?q=%s";
 
@@ -25,6 +26,10 @@ private slots:
     void sites_persist();
     void store_corrupt_file_kept_as_bad();
     void unique_name_cases();
+    void theme_parses_colors_toml();
+    void theme_partial_keeps_previous();
+    void theme_missing_dir_uses_fallback();
+    void theme_reload_on_file_change();
 };
 
 void Tests::resolve_data()
@@ -276,6 +281,60 @@ void Tests::unique_name_cases()
     QCOMPARE(Downloads::uniqueName(d.path(), "noext"), QString("noext (1)"));
     put(d.filePath("v1.2 notes.txt"), "x");
     QCOMPARE(Downloads::uniqueName(d.path(), "v1.2 notes.txt"), QString("v1.2 notes (1).txt"));
+}
+
+static const QByteArray TOKYO = "mode = \"dark\"\n\naccent = \"#7aa2f7\"\nbackground = \"#1a1b26\"\n"
+                                "lighter_background = \"#24283b\"\nforeground = \"#a9b1d6\"\ndark_foreground = \"#565f89\"\n"
+                                "red = \"#f7768e\"\ngreen = \"#9ece6a\"\nyellow = \"#e0af68\"\n";
+
+void Tests::theme_parses_colors_toml()
+{
+    QTemporaryDir d;
+    put(d.filePath("colors.toml"), TOKYO);
+    Theme t(d.path());
+    QCOMPARE(t.bg, QColor("#1a1b26"));
+    QCOMPARE(t.accent, QColor("#7aa2f7"));
+    QCOMPARE(t.bg2, QColor("#24283b"));
+    QCOMPARE(t.muted, QColor("#565f89"));
+    QVERIFY(t.dark);
+    t.parse("mode = \"light\"\nbackground = \"#ffffff\"\nforeground = \"#111111\"\n");
+    QVERIFY(!t.dark);
+    QCOMPARE(t.bg, QColor("#ffffff"));
+    QVERIFY(t.styleSheet().contains("#ffffff"));
+}
+
+void Tests::theme_partial_keeps_previous()
+{
+    QTemporaryDir d;
+    put(d.filePath("colors.toml"), TOKYO);
+    Theme t(d.path());
+    t.parse("accent = \"#ff0000\"\n");                     // no background: a file caught half-written
+    QCOMPARE(t.accent, QColor("#7aa2f7"));
+    QCOMPARE(t.bg, QColor("#1a1b26"));
+    t.parse("background = \"#000000\"\n");                 // a background but no foreground: keep the rest
+    QCOMPARE(t.bg, QColor("#000000"));
+    QCOMPARE(t.fg, QColor("#a9b1d6"));
+}
+
+void Tests::theme_missing_dir_uses_fallback()
+{
+    Theme t("/nonexistent/orca-theme");
+    QCOMPARE(t.bg, QColor("#1a1b26"));
+    QCOMPARE(t.accent, QColor("#7aa2f7"));
+}
+
+void Tests::theme_reload_on_file_change()
+{
+    QTemporaryDir d;
+    put(d.filePath("colors.toml"), TOKYO);
+    Theme t(d.path());
+    QSignalSpy changed(&t, &Theme::changed);
+    QFile::remove(d.filePath("colors.toml"));              // a theme switch replaces the file
+    put(d.filePath("colors.toml"), "background = \"#101010\"\nforeground = \"#eeeeee\"\naccent = \"#00ff00\"\n");
+    QVERIFY(changed.wait(2000));
+    QCOMPARE(t.accent, QColor("#00ff00"));
+    put(d.filePath("colors.toml"), "background = \"#202020\"\nforeground = \"#eeeeee\"\naccent = \"#0000ff\"\n");
+    QTRY_COMPARE_WITH_TIMEOUT(t.accent, QColor("#0000ff"), 2000);    // and the watch survived the first switch
 }
 
 QTEST_MAIN(Tests)
