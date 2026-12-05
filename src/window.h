@@ -7,7 +7,9 @@
 #include <QUrl>
 #include <functional>
 
+class Assistant;
 class Bookmarks;
+class ChatPanel;
 class Downloads;
 class History;
 class Interceptor;
@@ -58,6 +60,11 @@ public:
     QWidget *barWidget() const;
     QLineEdit *addressBar() const { return address; }
     StatusLine *statusLine() const { return status; }
+    // The Claude panel; made the first time it opens.
+    ChatPanel *chatPanel();
+    Assistant *claude() const { return assistant; }
+    void showChat(bool on);
+    void askClaude(const QString &question);
 
     // A slim bar under the toolbar with a message and buttons. A new bar replaces the old one.
     struct Choice {
@@ -121,7 +128,7 @@ private:
     StatusLine *status = nullptr;
     QElapsedTimer loadClock;
     QToolButton *backBtn = nullptr, *forwardBtn = nullptr, *reloadBtn = nullptr, *homeBtn = nullptr,
-                *bookmarksBtn = nullptr, *historyBtn = nullptr, *downloadsBtn = nullptr, *menuBtn = nullptr;
+                *bookmarksBtn = nullptr, *historyBtn = nullptr, *claudeBtn = nullptr, *downloadsBtn = nullptr, *menuBtn = nullptr;
     QAction *starAct = nullptr, *securityAct = nullptr, *keyAct = nullptr;
     QFrame *bar = nullptr;
     QLabel *barIcon = nullptr, *barText = nullptr;
@@ -133,6 +140,9 @@ private:
     QWebEngineView *panelView = nullptr;
     QPointer<Page> panelPage;
     QDockWidget *devDock = nullptr;
+    QDockWidget *chatDock = nullptr;
+    ChatPanel *chat = nullptr;
+    Assistant *assistant = nullptr;
     QWebEngineView *devView = nullptr;
     bool loading = false;
     bool certBad = false;

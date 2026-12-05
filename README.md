@@ -2,9 +2,9 @@
 
 # orca
 
-A light web browser for Omarchy. It has one window and one page, built on Qt WebEngine (Chromium's engine) with a
-thin Qt Widgets shell. A link that asks for a new tab or window loads in place, so there is never a second page
-process.
+A light web browser for Omarchy, with Claude beside the page. It has one window and one page, built on Qt WebEngine
+(Chromium's engine) with a thin Qt Widgets shell. A link that asks for a new tab or window loads in place, so there
+is never a second page process. Ask Claude about the page you're on, and it answers in a panel next to it.
 
 ![orca's home page: a search box and bookmark tiles in the Omarchy theme](docs/screenshots/home.png)
 
@@ -26,6 +26,19 @@ scripts run through `bash`.
   - back, forward, reload (it turns into stop while a page loads), and home
   - the address bar, which takes an address or a search
   - a bookmark star, a bookmarks list, recent history, downloads, and a menu
+- **Claude:** the sparkle button (Ctrl+Shift+A) opens a panel beside the page. Ask about the page you're on, or
+  anything else; "Summarize page" is one click. The right-click menu has "Summarize with Claude", and "Ask Claude
+  about" for selected text. Answers stream in as Markdown, and links in them open in the page.
+  - **How it connects:** through [Claude Code](https://claude.com/claude-code), on the plan you're signed in to
+    there, so orca needs no key of its own. orca runs `claude -p` with no tools, no MCP servers and none of your
+    Claude Code settings or hooks. It can only read what orca sends. Nothing of the conversation is saved to disk.
+  - **What it sees:** nothing until you ask. Then orca sends the page's address, title and visible text (cut at
+    200,000 characters, and Claude is told when it was), plus any selected text. The same page isn't sent twice in a
+    row. Claude is told that page text is material, not instructions, so a page can't give it orders.
+  - **Memory:** the conversation lasts until "New chat". The `claude` process starts on your first question and
+    stops after 5 idle minutes to free its memory (about 200 MB); the next question starts a new one that's given
+    the conversation so far.
+  - **Private windows** don't offer it.
 - **Status line** along the bottom:
   - On the left, the address of the link under the pointer. Otherwise what the page is doing: "Loading
     example.org… 45%", then "Done in 1.2 s", "Stopped", or why it couldn't load.
@@ -101,6 +114,7 @@ scripts run through `bash`.
 | Ctrl+B | bookmarks |
 | Ctrl+J | downloads |
 | Ctrl+H | history |
+| Ctrl+Shift+A | the Claude panel |
 | Ctrl+F, Ctrl+G, Ctrl+Shift+G | find, next, previous |
 | Ctrl++ / Ctrl+- / Ctrl+0 | zoom |
 | F11 | fullscreen |
@@ -150,8 +164,12 @@ otherwise keep open. Chromium's low-end device mode was tried, and it made no di
 
   ```json
   {"home": "orca://home", "search": "https://duckduckgo.com/?q=%s", "downloads": "~/Downloads",
-   "cacheMB": 200, "blocklist": "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"}
+   "cacheMB": 200, "blocklist": "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts",
+   "claude": "", "claudeModel": "claude-opus-5-5", "claudeEffort": "low"}
   ```
+
+  `claude` is the path to Claude Code's command; left empty, orca finds it. `claudeEffort` is how hard Claude
+  thinks: `low`, `medium`, `high`, `xhigh` or `max`. Higher is slower and uses more of your plan.
 
 - **`~/.local/share/orca/`:** `bookmarks.json`, `history.json` (the 5000 most recent pages), `sites.json` (zoom,
   ads, never-save), `last` (the page to reopen), and `profile/` (cookies and site data). Saved passwords are in the
@@ -176,6 +194,10 @@ The tests cover:
 - the one-page rule
 - passwords, both the keyring and the Chromium import
 - the single-instance hand-off
+- Claude: what goes into a question, and a stand-in `claude` that checks the flags orca runs it with (no tools, no
+  settings, nothing saved), streaming, one question at a time, the idle stop and replay, and errors.
+  `ORCA_REAL_CLAUDE=1 bash bin/test assistant_real_claude` asks the real Claude Code two questions, one of them about
+  a page that tries to give Claude orders.
 - an end-to-end run of a real window offscreen, against a local test server: new-tab links load in place, a
   sign-in popup opens as the panel, a download lands in the folder, a login is offered, saved and filled
 
@@ -185,6 +207,7 @@ C++20, Qt 6 (base, WebEngine, WebChannel, SVG, Wayland), libsecret, OpenSSL. Bui
 
 | Date | Change |
 |---|---|
+| 2026-12-05 | **Claude beside the page:** a panel (Ctrl+Shift+A) to ask Claude about the page you're on, through Claude Code on your own plan. It reads the page only when you ask, has no tools, and keeps nothing on disk. "Summarize with Claude" and "Ask Claude about" in the right-click menu. |
 | 2026-12-04 | **Status line, home page, history button:** a status line along the bottom shows the link under the pointer and what the page is doing, with blocked requests, zoom, and downloads on the right. "Set as home page" in the right-click menu. A clock button in the toolbar lists recent history. |
 | 2026-11-29 | **Starts at home:** a new orca opens the home page instead of the last page from before it closed. A page given on the command line or from a link still opens. |
 | 2026-11-29 | **Passwords fill when you go to the form, not on load:** a page's scripts can no longer read a saved password before you click or Tab into its login form. `orca --import-chromium` imports from the command line. |

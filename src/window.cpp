@@ -1,5 +1,7 @@
 #include "window.h"
+#include "assistant.h"
 #include "blocklist.h"
+#include "chat.h"
 #include "chromium.h"
 #include "downloads.h"
 #include "icons.h"
@@ -36,6 +38,7 @@
 #include <QPushButton>
 #include <QShortcut>
 #include <QStandardItem>
+#include <QStandardPaths>
 #include <QStyleHints>
 #include <QTimer>
 #include <QToolBar>
@@ -49,6 +52,7 @@
 #include <QWebEngineLoadingInfo>
 #include <QWebEnginePermission>
 #include <QWebEngineProfile>
+#include <QWebEngineScript>
 #include <QWebEngineSettings>
 #include <QWebEngineView>
 
@@ -101,6 +105,11 @@ Window::Window(const Parts &p) : parts(p)
     s->setAttribute(QWebEngineSettings::DnsPrefetchEnabled, true);
     s->setAttribute(QWebEngineSettings::ScreenCaptureEnabled, true);
     s->setAttribute(QWebEngineSettings::PlaybackRequiresUserGesture, true);
+
+    assistant = new Assistant(this);
+    assistant->setProgram(Assistant::findClaude(parts.config.claude));
+    assistant->setModel(parts.config.claudeModel, parts.config.claudeEffort);
+    assistant->setWorkDir(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/claude");
 
     buildChrome();
 
@@ -281,6 +290,9 @@ void Window::buildChrome()
 
     bookmarksBtn = button("Bookmarks (Ctrl+B)", [this] { showBookmarksMenu(); });
     historyBtn = button("Recent history (Ctrl+H for all)", [this] { showHistoryMenu(); });
+    claudeBtn = button("Ask Claude about this page (Ctrl+Shift+A)", [this] { showChat(!(chatDock && chatDock->isVisible())); });
+    claudeBtn->setCheckable(true);
+    claudeBtn->setVisible(!parts.priv);        // a private window sends nothing anywhere
     downloadsBtn = button("Downloads (Ctrl+J)", [this] { showDownloads(); });
     menuBtn = button("Menu", [this] { showMenu(); });
     col->addWidget(chrome);
@@ -386,6 +398,10 @@ void Window::buildChrome()
     key(QKeySequence("Ctrl+B"), [this] { showBookmarksMenu(); });
     key(QKeySequence("Ctrl+J"), [this] { showDownloads(); });
     key(QKeySequence("Ctrl+H"), [this] { showHistory(); });
+    key(QKeySequence("Ctrl+Shift+A"), [this] {
+        if (!parts.priv)
+            showChat(!(chatDock && chatDock->isVisible()));
+    });
     key(QKeySequence("Ctrl+F"), [this] { showFind(); });
     key(QKeySequence("Ctrl+G"), [this] { find(false); });
     key(QKeySequence("Ctrl+Shift+G"), [this] { find(true); });
@@ -413,6 +429,7 @@ void Window::restyle()
     homeBtn->setIcon(Icons::get("home", t.fg));
     bookmarksBtn->setIcon(Icons::get("bookmarks", t.fg));
     historyBtn->setIcon(Icons::get("history", t.fg));
+    claudeBtn->setIcon(Icons::get("claude", t.accent));
     menuBtn->setIcon(Icons::get("menu", t.fg));
     keyAct->setIcon(Icons::get("key", t.accent));
     for (auto *b : findChildren<QToolButton *>()) {
@@ -972,6 +989,11 @@ void Window::contextMenu(const QPoint &at)
             act("Search the web for “" + shown + "”", [this, sel] {
                 open(Input::resolve(sel.simplified() + " ", parts.config.search));
             });
+            if (!parts.priv)
+                act("Ask Claude about “" + shown + "”", [this] {
+                    showChat(true);
+                    chatPanel()->send("Explain the selected text.");
+                });
             m.addSeparator();
         }
         act("Back", page(QWebEnginePage::Back), mainPage->history()->canGoBack());
@@ -984,6 +1006,11 @@ void Window::contextMenu(const QPoint &at)
         const QStringList notHome = {"view-source", "data", "about", "devtools", "chrome"};
         if (!parts.priv && here.isValid() && !notHome.contains(here.scheme()) && here != QUrl(parts.config.home))
             act("Set as home page", [this, here] { setHome(here); });
+        if (!parts.priv)
+            act("Summarize with Claude", [this] {
+                showChat(true);
+                chatPanel()->send("Summarize this page.");
+            });
         act("Save page", page(QWebEnginePage::SavePage));
         act("Print…", [this] { print(); });
         act("View source", [this] { open(QUrl("view-source:" + mainPage->url().toString())); },
@@ -1066,6 +1093,69 @@ void Window::closePopup()
         panelPage->deleteLater();      // its page process goes with it
     panelPage = nullptr;
     view->setFocus();
+}
+
+// ------------------------------------------------------------------ Claude
+
+ChatPanel *Window::chatPanel()
+{
+    if (!chat) {
+        chatDock = new QDockWidget("Claude", this);
+        chatDock->setObjectName("chatDock");
+        chatDock->setFeatures(QDockWidget::DockWidgetClosable);
+        chat = new ChatPanel(assistant, parts.priv, chatDock);
+        chat->onAsk = [this](const QString &q) { askClaude(q); };
+        chat->onLink = [this](const QUrl &u) {
+            if (u.scheme() == "http" || u.scheme() == "https")
+                open(u);
+        };
+        chatDock->setWidget(chat);
+        addDockWidget(Qt::RightDockWidgetArea, chatDock);
+        connect(chatDock, &QDockWidget::visibilityChanged, this, [this](bool on) { claudeBtn->setChecked(on); });
+        chatDock->hide();
+    }
+    return chat;
+}
+
+void Window::showChat(bool on)
+{
+    ChatPanel *c = chatPanel();
+    if (!on) {
+        chatDock->hide();
+        view->setFocus();
+        return;
+    }
+    if (!chatDock->isVisible()) {
+        chatDock->show();
+        resizeDocks({chatDock}, {std::clamp(width() / 3, 320, 520)}, Qt::Horizontal);
+    }
+    c->focusInput();
+}
+
+// The page is read only now, when someone asks: its address, title, visible text and selection.
+// The script runs in orca's own world, so the page's scripts can't see it or change what it returns.
+void Window::askClaude(const QString &question)
+{
+    if (parts.priv)
+        return;
+    static const QString read = QStringLiteral(
+        "(() => ({url: location.href, title: document.title,"
+        " text: document.body ? document.body.innerText : '',"
+        " selection: String(window.getSelection ? window.getSelection() : '')}))()");
+    QPointer<Window> self(this);
+    mainPage->runJavaScript(read, QWebEngineScript::ApplicationWorld, [self, question](const QVariant &v) {
+        if (!self)
+            return;
+        const QVariantMap m = v.toMap();
+        PageText p;
+        p.url = m.value("url").toString();
+        p.title = m.value("title").toString();
+        p.text = m.value("text").toString();
+        p.selection = m.value("selection").toString();
+        if (p.url.isEmpty())
+            p.url = self->mainPage->url().toString();       // a page with no script access (a PDF, say)
+        self->assistant->ask(question, p);
+    });
 }
 
 void Window::inspect()

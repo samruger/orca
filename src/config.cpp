@@ -24,6 +24,9 @@ Config Config::load(const QString &path)
     text("search", c.search);
     text("downloads", c.downloads);
     text("blocklist", c.blocklist);
+    text("claude", c.claude);
+    text("claudeModel", c.claudeModel);
+    text("claudeEffort", c.claudeEffort);
     if (o.value("cacheMB").isDouble() && o.value("cacheMB").toInt() > 0)
         c.cacheMB = o.value("cacheMB").toInt();
     if (c.downloads.startsWith("~/"))

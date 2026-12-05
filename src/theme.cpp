@@ -123,6 +123,13 @@ QStatusBar#status { background: %1; border-top: 1px solid %6; min-height: 20px; 
 QStatusBar#status::item { border: 0; }
 QLabel#statusText { color: %3; padding: 0 8px; }
 QLabel#statusInfo { color: %4; padding: 0 8px; }
+QDockWidget { color: %3; }
+QDockWidget::title { background: %1; padding: 6px 10px; border-top: 1px solid %6; }
+QWidget#chat { background: %1; }
+QTextBrowser#chatLog { background: %1; color: %3; border: 0; selection-background-color: %5; selection-color: %1; }
+QPlainTextEdit#chatInput { background: %2; color: %3; border: 1px solid %2; border-radius: 8px; padding: 4px 6px;
+                           selection-background-color: %5; selection-color: %1; }
+QPlainTextEdit#chatInput:focus { border: 1px solid %5; }
 QPushButton { background: %6; color: %3; border: 0; border-radius: 6px; padding: 5px 12px; }
 QPushButton:hover { background: %5; color: %1; }
 QPushButton#primary { background: %5; color: %1; }
