@@ -119,6 +119,10 @@ QListView::item, QListWidget::item { padding: 5px 8px; }
 QListView::item:selected, QListWidget::item:selected { background: %5; color: %1; }
 QLabel { color: %3; }
 QFrame#bar { background: %2; border-bottom: 1px solid %6; }
+QStatusBar#status { background: %1; border-top: 1px solid %6; min-height: 20px; }
+QStatusBar#status::item { border: 0; }
+QLabel#statusText { color: %3; padding: 0 8px; }
+QLabel#statusInfo { color: %4; padding: 0 8px; }
 QPushButton { background: %6; color: %3; border: 0; border-radius: 6px; padding: 5px 12px; }
 QPushButton:hover { background: %5; color: %1; }
 QPushButton#primary { background: %5; color: %1; }

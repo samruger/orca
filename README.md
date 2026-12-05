@@ -25,7 +25,13 @@ scripts run through `bash`.
 - **Toolbar:**
   - back, forward, reload (it turns into stop while a page loads), and home
   - the address bar, which takes an address or a search
-  - a bookmark star, a bookmarks list, downloads, and a menu
+  - a bookmark star, a bookmarks list, recent history, downloads, and a menu
+- **Status line** along the bottom:
+  - On the left, the address of the link under the pointer. Otherwise what the page is doing: "Loading
+    example.org… 45%", then "Done in 1.2 s", "Stopped", or why it couldn't load.
+  - On the right, requests blocked on this page, the zoom when it isn't 100%, running downloads, and "Private"
+    in a private window.
+  - It hides in fullscreen, with the toolbar.
 - **Address bar:**
   - It suggests matches from bookmarks and history as you type.
   - It shows a lock for HTTPS, and a warning for plain HTTP or a bad certificate.
@@ -35,7 +41,7 @@ scripts run through `bash`.
   - **video:** save, copy address
   - **selected text:** copy, search the web for it
   - **text fields:** undo, redo, cut, copy, paste, select all, fill saved login
-  - **every page:** back, forward, reload, bookmark, save page, print, view source, inspect
+  - **every page:** back, forward, reload, bookmark, set as home page, save page, print, view source, inspect
 - **Downloads:** saved straight to `~/Downloads` under a name no other file there has. A notification fires when
   one finishes. The downloads button shows progress, with open, show in folder, and cancel.
 - **Bookmarks:** the star (Ctrl+D) adds or removes the current page. "Manage bookmarks" renames and deletes them,
@@ -49,9 +55,12 @@ scripts run through `bash`.
     password field and orca fills it. With several logins it lists them; you can also pick from the key icon.
     Clicks a script makes up don't count.
   - "Passwords…" in the menu lists them, with copy and delete.
-- **History:** orca keeps the 5000 most recent pages. The address bar suggests them as you type. "History…"
-  (Ctrl+H) lists them newest first, with search, open, and delete for each, and clear all. Private windows keep
-  none.
+- **History:** orca keeps the 5000 most recent pages. The address bar suggests them as you type. The clock
+  button in the toolbar lists the last 15, with the time (or the day, for older ones). "History…" (Ctrl+H) lists
+  them all newest first, with search, open, and delete for each, and clear all. Private windows keep none.
+- **Home page:** orca's own start page, until "Set as home page" in the right-click menu makes the current page
+  home. It is saved in `config.json`. To go back, open `orca://home` and set that as home. Private windows don't
+  offer it.
 - **Import from Chromium:** brings over bookmarks and passwords in one step, from the menu or with
   `orca --import-chromium`. A running orca does the import itself.
 - **Ads and trackers:** requests to about 88,000 listed domains are blocked (StevenBlack's hosts list, refreshed
@@ -176,6 +185,7 @@ C++20, Qt 6 (base, WebEngine, WebChannel, SVG, Wayland), libsecret, OpenSSL. Bui
 
 | Date | Change |
 |---|---|
+| 2026-12-04 | **Status line, home page, history button:** a status line along the bottom shows the link under the pointer and what the page is doing, with blocked requests, zoom, and downloads on the right. "Set as home page" in the right-click menu. A clock button in the toolbar lists recent history. |
 | 2026-11-29 | **Starts at home:** a new orca opens the home page instead of the last page from before it closed. A page given on the command line or from a link still opens. |
 | 2026-11-29 | **Passwords fill when you go to the form, not on load:** a page's scripts can no longer read a saved password before you click or Tab into its login form. `orca --import-chromium` imports from the command line. |
 | 2026-11-29 | **An icon of its own:** a fin rising through the water inside a globe, in color for the launcher and in one color for bars. |

@@ -13,7 +13,8 @@ class JsonFile {
 public:
     // ok is false only when the file exists but is not JSON; a missing file is fine and reads as empty.
     static QJsonDocument read(const QString &path, bool *ok);
-    static bool write(const QString &path, const QJsonDocument &doc);
+    static bool write(const QString &path, const QJsonDocument &doc,
+                      QJsonDocument::JsonFormat format = QJsonDocument::Compact);
 };
 
 // What every store shares: the file, and the one-time copy of a file that would not read, kept as <file>.bad

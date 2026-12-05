@@ -6,6 +6,7 @@
 #include "input.h"
 #include "notify.h"
 #include "page.h"
+#include "status.h"
 #include "store.h"
 #include "theme.h"
 #include <QAction>
@@ -45,6 +46,7 @@
 #include <QWebEngineFindTextResult>
 #include <QWebEngineFullScreenRequest>
 #include <QWebEngineHistory>
+#include <QWebEngineLoadingInfo>
 #include <QWebEnginePermission>
 #include <QWebEngineProfile>
 #include <QWebEngineSettings>
@@ -124,7 +126,32 @@ Window::Window(const Parts &p) : parts(p)
         updateButtons();
         updateSecurity();
     });
-    connect(mainPage, &QWebEnginePage::loadProgress, this, [this](int v) { progress->setValue(std::max(5, v)); });
+    connect(mainPage, &QWebEnginePage::loadProgress, this, [this](int v) {
+        progress->setValue(std::max(5, v));
+        if (loading && v < 100)     // 100 can arrive after "Done"; it adds nothing
+            status->setMessage(QString("Loading %1… %2%").arg(host().isEmpty() ? QString("page") : host()).arg(v));
+    });
+    connect(mainPage, &QWebEnginePage::loadingChanged, this, [this](const QWebEngineLoadingInfo &info) {
+        const QString where = info.url().host().isEmpty() ? QString("page") : info.url().host();
+        switch (info.status()) {
+        case QWebEngineLoadingInfo::LoadStartedStatus:
+            loadClock.start();
+            status->setMessage("Loading " + where + "…");
+            break;
+        case QWebEngineLoadingInfo::LoadSucceededStatus:
+            status->setMessage(loadClock.isValid() ? QString("Done in %1 s").arg(loadClock.elapsed() / 1000.0, 0, 'f', 1)
+                                                   : QString("Done"));
+            break;
+        case QWebEngineLoadingInfo::LoadStoppedStatus:
+            status->setMessage("Stopped");
+            break;
+        case QWebEngineLoadingInfo::LoadFailedStatus:
+            status->setMessage("Couldn't load " + where + (info.errorString().isEmpty() ? QString() : ": " + info.errorString()));
+            break;
+        }
+        updateDetails();
+    });
+    connect(mainPage, &QWebEnginePage::linkHovered, this, [this](const QUrl &url) { status->setLink(url); });
     connect(mainPage, &QWebEnginePage::loadFinished, this, [this](bool ok) {
         loading = false;
         progress->hide();
@@ -169,6 +196,11 @@ Window::Window(const Parts &p) : parts(p)
     });
 
     connect(parts.downloads, &Downloads::changed, this, &Window::setDownloadsBadge);
+    connect(parts.downloads, &Downloads::changed, this, &Window::updateDetails);
+    // Ads keep being blocked after the page has loaded, and nothing signals it: look once a second.
+    auto *tick = new QTimer(this);
+    connect(tick, &QTimer::timeout, this, &Window::updateDetails);
+    tick->start(1000);
     connect(parts.theme, &Theme::changed, this, [this] {
         restyle();
         if (mainPage->url() == QUrl(parts.config.home) || mainPage->url().scheme() == "orca")
@@ -248,6 +280,7 @@ void Window::buildChrome()
     });
 
     bookmarksBtn = button("Bookmarks (Ctrl+B)", [this] { showBookmarksMenu(); });
+    historyBtn = button("Recent history (Ctrl+H for all)", [this] { showHistoryMenu(); });
     downloadsBtn = button("Downloads (Ctrl+J)", [this] { showDownloads(); });
     menuBtn = button("Menu", [this] { showMenu(); });
     col->addWidget(chrome);
@@ -333,6 +366,8 @@ void Window::buildChrome()
     col->addWidget(findBar);
 
     setCentralWidget(central);
+    status = new StatusLine(this);
+    setStatusBar(status);
 
     auto key = [this](const QKeySequence &k, std::function<void()> act) {
         auto *s = new QShortcut(k, this);
@@ -377,6 +412,7 @@ void Window::restyle()
     forwardBtn->setIcon(Icons::get("forward", t.fg));
     homeBtn->setIcon(Icons::get("home", t.fg));
     bookmarksBtn->setIcon(Icons::get("bookmarks", t.fg));
+    historyBtn->setIcon(Icons::get("history", t.fg));
     menuBtn->setIcon(Icons::get("menu", t.fg));
     keyAct->setIcon(Icons::get("key", t.accent));
     for (auto *b : findChildren<QToolButton *>()) {
@@ -441,6 +477,20 @@ void Window::setDownloadsBadge()
     downloadsBtn->setIcon(Icons::get("download", parts.theme->fg, parts.downloads->active() ? parts.theme->accent : QColor()));
 }
 
+void Window::updateDetails()
+{
+    QStringList bits;
+    if (const int n = parts.interceptor ? parts.interceptor->blockedCount() : 0)
+        bits << QString("%1 blocked").arg(n);
+    if (const int z = qRound(mainPage->zoomFactor() * 100); z != 100)
+        bits << QString("%1%").arg(z);
+    if (const int n = parts.downloads->active())
+        bits << (n == 1 ? QString("1 download") : QString("%1 downloads").arg(n));
+    if (parts.priv)
+        bits << "Private";
+    status->setDetails(bits.join("  ·  "));
+}
+
 // ------------------------------------------------------------------ navigating
 
 void Window::open(const QUrl &url)
@@ -450,6 +500,14 @@ void Window::open(const QUrl &url)
     hideBar();
     view->setFocus();
     mainPage->load(url);
+}
+
+void Window::setHome(const QUrl &url)
+{
+    parts.config.home = url.toString();
+    const bool saved = parts.configPath.isEmpty() || Config::saveHome(parts.configPath, parts.config.home);
+    const QString shown = url.scheme() == "orca" ? QString("orca's start page") : url.toDisplayString();
+    status->setMessage(saved ? "Home page is now " + shown : "Couldn't save the home page to " + parts.configPath);
 }
 
 void Window::navigate()
@@ -502,6 +560,7 @@ void Window::applyZoom()
     const double z = parts.sites->zoom(host());
     if (!qFuzzyCompare(mainPage->zoomFactor(), z))
         mainPage->setZoomFactor(z);
+    updateDetails();
 }
 
 void Window::zoomBy(double step)
@@ -509,6 +568,7 @@ void Window::zoomBy(double step)
     const double z = step == 0 ? 1.0 : std::clamp(std::round((mainPage->zoomFactor() + step) * 10) / 10, 0.3, 3.0);
     mainPage->setZoomFactor(z);
     parts.sites->setZoom(host(), z);
+    updateDetails();
 }
 
 // ------------------------------------------------------------------ the bar
@@ -571,6 +631,32 @@ void Window::showBookmarksMenu()
         QFile::exists(QDir::homePath() + "/.config/chromium/Default/Login Data"))
         connect(m.addAction("Import from Chromium"), &QAction::triggered, this, &Window::importChromium);
     m.exec(bookmarksBtn->mapToGlobal(QPoint(0, bookmarksBtn->height())));
+}
+
+// The last pages visited, newest first, with when: the time for today, the day for older ones.
+void Window::showHistoryMenu()
+{
+    QMenu m(this);
+    const QDate today = QDate::currentDate();
+    const auto recent = parts.history->recent(15);
+    for (const auto &v : recent) {
+        const QString name = v.title.isEmpty() ? v.url.toDisplayString() : v.title;
+        const QDateTime at = QDateTime::fromMSecsSinceEpoch(v.last);
+        const QString when = at.date() == today            ? QLocale().toString(at.time(), QLocale::ShortFormat)
+                             : at.date() == today.addDays(-1) ? QString("Yesterday")
+                                                              : QLocale().toString(at.date(), "MMM d");
+        // After the tab, Qt lines it up on the right like a shortcut.
+        auto *a = m.addAction(QFontMetrics(m.font()).elidedText(name, Qt::ElideRight, 360) + "\t" + when);
+        a->setToolTip(v.url.toDisplayString());
+        const QUrl url = v.url;
+        connect(a, &QAction::triggered, this, [this, url] { open(url); });
+    }
+    if (recent.isEmpty())
+        m.addAction("No history yet")->setEnabled(false);
+    m.setToolTipsVisible(true);
+    m.addSeparator();
+    connect(m.addAction("Show all history…\tCtrl+H"), &QAction::triggered, this, &Window::showHistory);
+    m.exec(historyBtn->mapToGlobal(QPoint(0, historyBtn->height())));
 }
 
 void Window::manageBookmarks()
@@ -894,6 +980,10 @@ void Window::contextMenu(const QPoint &at)
         m.addSeparator();
         if (mainPage->url().scheme() != "orca")
             act(parts.bookmarks->has(mainPage->url()) ? "Remove bookmark" : "Bookmark this page", [this] { toggleBookmark(); });
+        const QUrl here = mainPage->url();
+        const QStringList notHome = {"view-source", "data", "about", "devtools", "chrome"};
+        if (!parts.priv && here.isValid() && !notHome.contains(here.scheme()) && here != QUrl(parts.config.home))
+            act("Set as home page", [this, here] { setHome(here); });
         act("Save page", page(QWebEnginePage::SavePage));
         act("Print…", [this] { print(); });
         act("View source", [this] { open(QUrl("view-source:" + mainPage->url().toString())); },
@@ -1021,6 +1111,7 @@ void Window::toggleFullScreen(bool on)
     if (on == isFullScreen())
         return;
     chrome->setVisible(!on);
+    status->setVisible(!on);
     if (on) {
         wasMaximized = isMaximized();
         showFullScreen();

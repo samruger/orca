@@ -23,13 +23,13 @@ QJsonDocument JsonFile::read(const QString &path, bool *ok)
     return doc;
 }
 
-bool JsonFile::write(const QString &path, const QJsonDocument &doc)
+bool JsonFile::write(const QString &path, const QJsonDocument &doc, QJsonDocument::JsonFormat format)
 {
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly))
         return false;
-    f.write(doc.toJson(QJsonDocument::Compact));
+    f.write(doc.toJson(format));
     return f.commit();
 }
 

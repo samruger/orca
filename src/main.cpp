@@ -116,6 +116,7 @@ int main(int argc, char **argv)
 
     Parts parts;
     parts.config = config;
+    parts.configPath = Config::defaultPath();
     parts.theme = &theme;
     parts.bookmarks = &bookmarks;
     parts.history = &history;

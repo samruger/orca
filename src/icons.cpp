@@ -19,6 +19,7 @@ static const QHash<QString, QString> &paths()
         {"star", R"(<path d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.3L12 17.4 6.5 20.4l1-6.3L3 9.7l6.2-.9z"/>)"},
         {"star-on", R"(<path fill="currentColor" d="M12 3l2.8 5.8 6.2.9-4.5 4.4 1 6.3L12 17.4 6.5 20.4l1-6.3L3 9.7l6.2-.9z"/>)"},
         {"bookmarks", R"(<path d="M6 3h12v18l-6-4-6 4z"/>)"},
+        {"history", R"(<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3 4v5h5"/><path d="M12 7.5V12l3 2"/>)"},
         {"download", R"(<path d="M12 4v11"/><path d="M7 10l5 5 5-5"/><path d="M5 20h14"/>)"},
         {"menu", R"(<circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/>)"},
         {"lock", R"(<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>)"},

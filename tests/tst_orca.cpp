@@ -11,6 +11,7 @@
 #include "vault.h"
 #include "chromium.h"
 #include "instance.h"
+#include "status.h"
 #include "window.h"
 #include <QPushButton>
 #include <QLineEdit>
@@ -37,6 +38,7 @@ private slots:
     void blocklist_empty_blocks_nothing();
     void config_defaults_on_missing_and_bad();
     void config_reads_values();
+    void config_save_home_keeps_the_rest();
     void bookmarks_toggle_persist_rename();
     void bookmarks_import_chromium();
     void history_suggest_order();
@@ -63,6 +65,7 @@ private slots:
     void window_end_to_end();
     void escape_reaches_the_page();
     void typing_keeps_the_address();
+    void status_line_link_over_message();
     void identity_user_agent();
     void identity_accept_language();
     void identity_brands();
@@ -173,6 +176,26 @@ void Tests::config_reads_values()
     QCOMPARE(c.search, QString("https://www.google.com/search?q=%s"));
     QCOMPARE(c.cacheMB, 50);
     QCOMPARE(c.home, QString("orca://home"));               // a value of the wrong type is ignored
+}
+
+void Tests::config_save_home_keeps_the_rest()
+{
+    QTemporaryDir d;
+    const QString path = d.filePath("orca/config.json");
+    QVERIFY(Config::saveHome(path, "https://news.example.org/"));          // no file yet: one is made
+    QCOMPARE(Config::load(path).home, QString("https://news.example.org/"));
+    put(path, R"({"search": "https://www.google.com/search?q=%s", "home": "https://old.example.org/"})");
+    QVERIFY(Config::saveHome(path, "https://new.example.org/a?b=1"));
+    Config c = Config::load(path);
+    QCOMPARE(c.home, QString("https://new.example.org/a?b=1"));
+    QCOMPARE(c.search, QString("https://www.google.com/search?q=%s"));    // the other settings stay
+    QVERIFY(get(path).contains("\n"));                                     // still laid out for a person to edit
+    QVERIFY(Config::saveHome(path, "orca://home"));                         // back to the start page: the key goes
+    QVERIFY(!get(path).contains("home"));
+    QCOMPARE(Config::load(path).search, QString("https://www.google.com/search?q=%s"));
+    put(path, "{ not json");
+    QVERIFY(!Config::saveHome(path, "https://x.example.org/"));             // a broken file is left as it is
+    QCOMPARE(get(path), QByteArray("{ not json"));
 }
 
 void Tests::bookmarks_toggle_persist_rename()
@@ -654,6 +677,7 @@ void Tests::window_end_to_end()
     parts.downloads = &downloads;
     parts.vault = &vault;
     parts.profile = profile;
+    parts.configPath = d.filePath("config.json");
     {
         Window w(parts);
         w.resize(1000, 700);
@@ -669,6 +693,23 @@ void Tests::window_end_to_end()
         };
         load(base + "popup.html");
         QCOMPARE(w.page()->title(), QString("orca test page"));
+
+        // The status line says the page is done, shows a link's address while the pointer is on it, and goes back.
+        QTRY_VERIFY_WITH_TIMEOUT(w.statusLine()->text().startsWith("Done"), 5000);
+        const QString doneText = w.statusLine()->text();
+        const QVariantList at = js(w.page(), "(() => { const r = document.querySelector('a[href=\"landed.html?middle\"]')"
+                                             ".getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()").toList();
+        QCOMPARE(at.size(), 2);
+        QWidget *target = QWebEngineView::forPage(w.page())->focusProxy();
+        QTest::mouseMove(target, QPoint(at[0].toInt(), at[1].toInt()));
+        QTRY_COMPARE_WITH_TIMEOUT(w.statusLine()->text(), base + "landed.html?middle", 5000);
+        QTest::mouseMove(target, QPoint(5, 5));
+        QTRY_COMPARE_WITH_TIMEOUT(w.statusLine()->text(), doneText, 5000);
+
+        // "Set as home page" saves the page as home and says so.
+        w.setHome(QUrl(base + "popup.html"));
+        QCOMPARE(Config::load(d.filePath("config.json")).home, base + "popup.html");
+        QCOMPARE(w.statusLine()->text(), "Home page is now " + base + "popup.html");
 
         // A link that wants a new tab loads here, in the one page.
         loaded.clear();
@@ -886,6 +927,24 @@ void Tests::typing_keeps_the_address()
         QVERIFY(!a->hasSelectedText());
     }
     delete profile;
+}
+
+void Tests::status_line_link_over_message()
+{
+    StatusLine s;
+    s.resize(300, 20);
+    s.setMessage("Done in 0.4 s");
+    QCOMPARE(s.text(), QString("Done in 0.4 s"));
+    s.setLink(QUrl("https://example.org/a%20b?q=1"));
+    QCOMPARE(s.text(), QString("https://example.org/a b?q=1"));      // shown the way a person reads it
+    s.setMessage("Loading example.org… 40%");                          // the link stays on top while hovered
+    QCOMPARE(s.text(), QString("https://example.org/a b?q=1"));
+    s.setLink(QUrl());
+    QCOMPARE(s.text(), QString("Loading example.org… 40%"));
+    s.setLink(QUrl("data:text/plain," + QString(100000, 'x')));
+    QCOMPARE(s.text().size(), 2048);                                    // a huge data: link is cut, not measured whole
+    s.setDetails("3 blocked  ·  110%");
+    QCOMPARE(s.details(), QString("3 blocked  ·  110%"));
 }
 
 QTEST_MAIN(Tests)

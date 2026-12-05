@@ -10,5 +10,8 @@ struct Config {
     int cacheMB = 200;
 
     static Config load(const QString &path);
+    // Writes "home" into the file at path and keeps every other setting there. orca's own start page is the
+    // default, so choosing it removes the key instead.
+    static bool saveHome(const QString &path, const QString &home);
     static QString defaultPath();
 };

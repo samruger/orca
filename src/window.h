@@ -1,6 +1,7 @@
 #pragma once
 #include "config.h"
 #include <QMainWindow>
+#include <QElapsedTimer>
 #include <QPointer>
 #include <QStandardItemModel>
 #include <QUrl>
@@ -12,6 +13,7 @@ class History;
 class Interceptor;
 class Page;
 class Sites;
+class StatusLine;
 class Theme;
 class Vault;
 class QCompleter;
@@ -29,6 +31,7 @@ class View;
 // What a window needs from the rest of orca. Everything is owned elsewhere and outlives the window.
 struct Parts {
     Config config;
+    QString configPath;         // where "Set as home page" saves; empty keeps the choice in memory only
     Theme *theme = nullptr;
     Bookmarks *bookmarks = nullptr;
     History *history = nullptr;
@@ -47,12 +50,14 @@ public:
     explicit Window(const Parts &parts);
     ~Window() override;
     void open(const QUrl &url);
+    void setHome(const QUrl &url);
     Page *page() const { return mainPage; }
     // For tests: what the window shows besides the page.
     bool popupShown() const;
     QString barMessage() const;
     QWidget *barWidget() const;
     QLineEdit *addressBar() const { return address; }
+    StatusLine *statusLine() const { return status; }
 
     // A slim bar under the toolbar with a message and buttons. A new bar replaces the old one.
     struct Choice {
@@ -84,6 +89,7 @@ private:
     void showBookmarksMenu();
     void manageBookmarks();
     void showHistory();
+    void showHistoryMenu();
     void showDownloads();
     void showMenu();
     void contextMenu(const QPoint &at);
@@ -96,6 +102,7 @@ private:
     void print();
     void toggleFullScreen(bool on);
     void setDownloadsBadge();
+    void updateDetails();
     void setupPasswords();
     void managePasswords();
     void pickLogin();
@@ -111,8 +118,10 @@ private:
     QCompleter *completer = nullptr;
     QStandardItemModel suggestions;
     QProgressBar *progress = nullptr;
+    StatusLine *status = nullptr;
+    QElapsedTimer loadClock;
     QToolButton *backBtn = nullptr, *forwardBtn = nullptr, *reloadBtn = nullptr, *homeBtn = nullptr,
-                *bookmarksBtn = nullptr, *downloadsBtn = nullptr, *menuBtn = nullptr;
+                *bookmarksBtn = nullptr, *historyBtn = nullptr, *downloadsBtn = nullptr, *menuBtn = nullptr;
     QAction *starAct = nullptr, *securityAct = nullptr, *keyAct = nullptr;
     QFrame *bar = nullptr;
     QLabel *barIcon = nullptr, *barText = nullptr;

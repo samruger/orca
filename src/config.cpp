@@ -1,6 +1,7 @@
 #include "config.h"
 #include "store.h"
 #include <QDir>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 
@@ -28,4 +29,17 @@ Config Config::load(const QString &path)
     if (c.downloads.startsWith("~/"))
         c.downloads = QDir::homePath() + c.downloads.mid(1);
     return c;
+}
+
+bool Config::saveHome(const QString &path, const QString &home)
+{
+    bool ok = false;
+    QJsonObject o = JsonFile::read(path, &ok).object();
+    if (!ok)
+        return false;       // the file is there but broken: never write over what someone typed
+    if (home.isEmpty() || home == Config().home)
+        o.remove("home");
+    else
+        o["home"] = home;
+    return JsonFile::write(path, QJsonDocument(o), QJsonDocument::Indented);     // people edit this one by hand
 }
